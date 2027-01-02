@@ -82,7 +82,7 @@ struct Pond {
         const lm::FlowRouting routing = lm::route_flow(ground, fill);
         groups = lm::find_lake_groups(ground, fill, routing, lm::CellRise(0.0, {}, fill));
         REQUIRE(groups.exit.size() == 1);
-        space.is_queued.assign(ground.size(), 0);
+        space.marks.assign(ground.size(), 0);
         lm::make_room_for_fans(groups, space);
     }
     std::size_t cell(int i, int j) const { return bedrock.index(i, j); }
@@ -701,7 +701,7 @@ TEST_CASE("fans in lakes need an inflow and their working space", "[sim][lakes]"
     no_inflow.groups.inflow.clear();
     CHECK_THROWS_AS(no_inflow.fill_up(), std::invalid_argument);
     Pond no_space = pond;
-    no_space.space.is_queued.clear();
+    no_space.space.marks.clear();
     CHECK_THROWS_AS(no_space.fill_up(), std::invalid_argument);
     CHECK(no_inflow.gained_m() == 0.0);
     CHECK(no_space.gained_m() == 0.0);

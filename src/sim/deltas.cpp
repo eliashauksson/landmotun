@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <stdexcept>
 
 #include "core/ledger.hpp"
+#include "core/parallel.hpp"
 #include "sim/cell_loops.hpp"
 #include "sim/neighbours.hpp"
 
@@ -44,7 +46,7 @@ RiverMouths find_river_mouths(const DepressionFill& fill, const BoundaryConfig& 
     });
     mouths.volume_m.assign(mouths.cells.size(), 0.0);
     mouths.sea_rises = sea_rises;
-    mouths.space.is_queued.assign(sea.size(), 0);
+    mouths.space.marks.assign(sea.size(), 0);
     // A fan covers sea cells, and with THE BACKFILL land too. Without a mouth there is none.
     mouths.space.fit(mouths.cells.empty() ? 0
                      : sea_rises          ? sea.size()
@@ -59,7 +61,7 @@ DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
                       const Field2D<double>* offsets) {
     if (!(same_grid(sediment, bedrock) && same_grid(fill.sea, bedrock) &&
           (offsets == nullptr || same_grid(*offsets, bedrock)) &&
-          mouths.space.is_queued.size() == bedrock.size())) {
+          mouths.space.marks.size() == bedrock.size())) {
         throw std::invalid_argument("fill_deltas: the layers are on different grids");
     }
     if (!(std::isfinite(delta.topset_slope) && delta.topset_slope > 0.0 &&
@@ -89,10 +91,27 @@ DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
 
     FanTotals totals;
     totals.rounding_m = mouths.rounding_m;
-    Fan fan(fill, boundary, delta, bedrock, sediment, offsets, mouths.sea_rises,
-            mouths.space);
-    for (const std::size_t k : order) {
-        fan.place(mouths.cells[k], mouths.volume_m[k], totals);
+    FanSpace& space = mouths.space;
+    Fan fan(fill, boundary, delta, bedrock, sediment, offsets, mouths.sea_rises, space);
+    // SIDE BY SIDE (sim/fan.hpp). A lane takes every 16th source, as the largest come first.
+    for (std::size_t first = 0; first < order.size(); first += FanSpace::batch) {
+        const auto sources = std::span(order).subspan(
+            first, std::min(FanSpace::batch, order.size() - first));
+        parallel_for(FanSpace::lane_count, 1, [&](std::size_t lane, std::size_t) {
+            Fan ahead = fan;
+            ahead.use_lane(lane);
+            space.lanes[lane].clear();
+            for (std::size_t i = lane; i < sources.size(); i += FanSpace::lane_count) {
+                const std::size_t k = sources[i];
+                space.grown[i] = ahead.grow_ahead(mouths.cells[k], mouths.volume_m[k]);
+            }
+        });
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            const std::size_t k = sources[i];
+            fan.place_grown(mouths.cells[k], mouths.volume_m[k], space.grown[i],
+                            space.lanes[i % FanSpace::lane_count], totals);
+        }
+        fan.end_batch();
     }
     const double dx2 = bedrock.dx() * bedrock.dx();
     return {.placed_m3 = totals.placed_m.value() * dx2,

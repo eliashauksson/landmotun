@@ -175,6 +175,14 @@ struct LakeGroups {
     std::vector<std::uint32_t> cells;
     std::vector<double> room;
     std::vector<double> top;
+    // The groups with fans, in increasing index, of a step with fans: working space of FANS.
+    struct Sources {
+        std::size_t next;  // in the order of FANS: the first source without its fan yet
+        std::size_t end;
+        double share = 0.0;
+        FanTotals totals;
+    };
+    std::vector<Sources> sources;
     // The V of INFLOW of each of cells, m, which erode_and_deposit finds. Empty in a step
     // without fans; make_room_for_fans asks for it.
     std::vector<double> inflow;
@@ -193,7 +201,7 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
                             const FlowRouting& routing, const CellRise& rise);
 
 // Makes this a step with fans: room for INFLOW, for the sources and for a fan over any of
-// the groups, so that FANS allocates nothing for them. space.is_queued is the caller's.
+// the groups, so that FANS allocates nothing for them. space.marks is the caller's.
 void make_room_for_fans(LakeGroups& groups, FanSpace& space);
 
 struct LakeFill {

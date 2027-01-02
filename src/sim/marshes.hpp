@@ -55,17 +55,28 @@ inline constexpr double marsh_height_m = 0.5;          // of the top over the se
 inline constexpr double marsh_least_sediment_m = 1.0;  // on a cell that can be a marsh
 
 struct MarshFill {
-    double placed_m3 = 0.0;    // what the marshes keep: the compensated sum of d, times dx2
+    double placed_m3 = 0.0;    // what the marshes keep: d added up in blocks, times dx2
     double rounding_m3 = 0.0;  // ROUNDING, m^3
+};
+
+// The working space: the cells that need mud, and the need of each, m.
+struct LowGround {
+    std::vector<std::uint32_t> cells;
+    std::vector<double> needs_m;
+
+    void reserve(std::size_t count) {
+        cells.reserve(count);
+        needs_m.reserve(count);
+    }
 };
 
 // MARSHES on the ground as the deltas left it. rise and fill are the step's, mud_m is
 // DeltaFill::bypass_m. Throws std::invalid_argument, and changes nothing, if fill, bedrock
 // and sediment are on different grids, and for a mud_m that is not finite or below 0. A
-// CellRise doesn't know its grid, so that rise is on the same one is not checked. low is
-// working space; with room for every cell, nothing is allocated.
+// CellRise doesn't know its grid, so that rise is on the same one is not checked. With room
+// for every cell in low, nothing is allocated.
 MarshFill fill_marshes(const CellRise& rise, const DepressionFill& fill, double mud_m,
                        const Field2D<double>& bedrock, Field2D<double>& sediment,
-                       std::vector<std::uint32_t>& low);
+                       LowGround& low);
 
 }  // namespace lm

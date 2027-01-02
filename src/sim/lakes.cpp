@@ -1,15 +1,75 @@
 #include "sim/lakes.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <vector>
 
+#include "core/parallel.hpp"
 #include "sim/cell_loops.hpp"
 
 namespace lm {
+
+namespace {
+
+// What one of the PIECES OF THE STACK (sim/flow.hpp) has of lakes.
+struct PieceOfLakes {
+    std::vector<std::uint32_t> cells;
+    std::vector<std::uint32_t> exit;  // of its groups, in the order of first_at
+    std::vector<std::uint32_t> first_at;
+    std::int32_t groups_before = 0;
+};
+
+// The slot, exit and first_at of the groups, numbered as the stack meets them.
+void number_groups(LakeGroups& groups, const DepressionFill& fill, const FlowRouting& routing) {
+    const auto depth = fill.lake_depth.values();
+    const auto receiver = routing.receiver.values();
+    auto& slot = groups.slot;
+    std::vector<PieceOfLakes> pieces(routing.pieces());
+    for_stack_pieces(routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
+        PieceOfLakes& own = pieces[i];
+        const auto begin = static_cast<std::uint32_t>(piece.data() - routing.stack.data());
+        // Receivers come before their donors in the stack, so the exit of a lake
+        // cell is known when its turn comes.
+        for (std::size_t k = 0; k < piece.size(); ++k) {
+            const std::uint32_t c = piece[k];
+            if (!(depth[c] > 0.0)) {
+                continue;
+            }
+            own.cells.push_back(c);
+            const std::uint32_t r = receiver[c];
+            if (depth[r] > 0.0) {
+                slot[c] = slot[r];
+                continue;
+            }
+            if (slot[r] == LakeGroups::none) {
+                slot[r] = -2 - static_cast<std::int32_t>(own.exit.size());
+                own.exit.push_back(r);
+                own.first_at.push_back(begin + static_cast<std::uint32_t>(k));
+            }
+            slot[c] = static_cast<std::int32_t>(groups.group_of_exit(r));
+        }
+    });
+    for (PieceOfLakes& own : pieces) {
+        own.groups_before = static_cast<std::int32_t>(groups.exit.size());
+        groups.exit.insert(groups.exit.end(), own.exit.begin(), own.exit.end());
+        groups.first_at.insert(groups.first_at.end(), own.first_at.begin(), own.first_at.end());
+    }
+    parallel_for(pieces.size(), 1, [&](std::size_t i, std::size_t) {
+        for (const std::uint32_t c : pieces[i].cells) {
+            slot[c] += pieces[i].groups_before;
+        }
+        for (const std::uint32_t x : pieces[i].exit) {
+            slot[x] -= pieces[i].groups_before;
+        }
+    });
+}
+
+}  // namespace
 
 LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill& fill,
                             const FlowRouting& routing, const CellRise& rise) {
@@ -29,43 +89,23 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
         return groups;
     }
 
-    // Receivers come before their donors in the stack, so the exit of a lake
-    // cell is known when its turn comes.
-    const auto receiver = routing.receiver.values();
     groups.slot.assign(ground.size(), LakeGroups::none);
-    auto& slot = groups.slot;
-    std::vector<std::uint32_t> places;  // of the lake cells in the stack
-    detail::find_cells(routing.stack.size(), places,
-                       [&](std::size_t at) { return depth[routing.stack[at]] > 0.0; });
-    for (const std::uint32_t at : places) {
-        const std::uint32_t c = routing.stack[at];
-        const std::uint32_t r = receiver[c];
-        if (depth[r] > 0.0) {
-            slot[c] = slot[r];
-            continue;
-        }
-        if (slot[r] == LakeGroups::none) {
-            slot[r] = -2 - static_cast<std::int32_t>(groups.exit.size());
-            groups.exit.push_back(r);
-            groups.first_at.push_back(at);
-        }
-        slot[c] = static_cast<std::int32_t>(groups.group_of_exit(r));
-    }
+    number_groups(groups, fill, routing);
 
     // Room and capacity, in increasing cell index.
     const auto filled = fill.filled.values();
     const auto z = ground.values();
+    detail::find_cells(z.size(), groups.cells, [&](std::size_t c) { return depth[c] > 0.0; });
+    groups.room.resize(groups.cells.size());
+    groups.top.resize(groups.cells.size());
+    detail::each_cell(groups.cells.size(), [&](std::size_t k) {
+        const std::uint32_t c = groups.cells[k];
+        groups.top[k] = filled[c] + rise(groups.exit[static_cast<std::size_t>(groups.slot[c])]);
+        groups.room[k] = std::max(0.0, groups.top[k] - (z[c] + rise(c)));
+    });
     std::vector<CompensatedSum> capacity(groups.exit.size());
-    std::vector<std::uint32_t> lake_cells;
-    detail::find_cells(z.size(), lake_cells, [&](std::size_t c) { return depth[c] > 0.0; });
-    for (const std::uint32_t c : lake_cells) {
-        const auto g = static_cast<std::size_t>(slot[c]);
-        const double top = filled[c] + rise(groups.exit[g]);
-        const double room = std::max(0.0, top - (z[c] + rise(c)));
-        groups.cells.push_back(static_cast<std::uint32_t>(c));
-        groups.room.push_back(room);
-        groups.top.push_back(top);
-        capacity[g].add(room);
+    for (std::size_t k = 0; k < groups.cells.size(); ++k) {
+        capacity[static_cast<std::size_t>(groups.slot[groups.cells[k]])].add(groups.room[k]);
     }
     groups.capacity.reserve(capacity.size());
     for (const CompensatedSum& sum : capacity) {
@@ -79,6 +119,7 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
 
 void make_room_for_fans(LakeGroups& groups, FanSpace& space) {
     groups.inflow.assign(groups.cells.size(), 0.0);
+    groups.sources.reserve(groups.exit.size());
     space.order.reserve(groups.cells.size());
     space.fit(groups.cells.size());  // no group has more
 }
@@ -129,32 +170,61 @@ AfterFans build_fans(LakeGroups& groups, const Field2D<double>& bedrock,
                             .foreset_slope = law.foreset_slope,
                             .roughness = 0.0,
                             .kept_share = 1.0};
+    groups.sources.clear();
     for (std::size_t first = 0; first < order.size();) {
         const std::int32_t slot = group_of(order[first]);
-        const auto g = static_cast<std::size_t>(slot);
         CompensatedSum total;
         std::size_t end = first;
         for (; end < order.size() && group_of(order[end]) == slot; ++end) {
             total.add(groups.inflow[order[end]]);
         }
-        const double share = groups.river[g] / total.value();
-        Fan fan(groups.slot, slot, groups.top[order[first]], shape, bedrock, sediment,
-                law.space);
-        FanTotals totals;
-        for (; first < end; ++first) {
-            const std::size_t k = order[first];
-            fan.place(groups.cells[k], groups.inflow[k] * share, totals);
+        groups.sources.push_back(
+            {.next = first,
+             .end = end,
+             .share = groups.river[static_cast<std::size_t>(slot)] / total.value(),
+             .totals = {}});
+        first = end;
+    }
+    // The fans of a group from its next source on, as far as the room reaches. They read and
+    // write only the group's cells, so the groups can go side by side.
+    const auto build = [&](LakeGroups::Sources& sources, std::optional<std::size_t> lane) {
+        if (sources.next == sources.end) {
+            return;
         }
-        after.placed[g] = totals.placed_m.value();
-        rounding_m += totals.rounding_m;
+        const std::size_t first = order[sources.next];
+        Fan fan(groups.slot, group_of(first), groups.top[first], shape, bedrock, sediment,
+                law.space);
+        if (lane) {
+            fan.use_lane(*lane);
+        }
+        for (; sources.next < sources.end; ++sources.next) {
+            const std::size_t k = order[sources.next];
+            if (!fan.place(groups.cells[k], groups.inflow[k] * sources.share, sources.totals)) {
+                return;
+            }
+        }
+    };
+    std::atomic<std::size_t> taken = 0;
+    parallel_for(FanSpace::lane_count, 1, [&](std::size_t lane, std::size_t) {
+        for (std::size_t g = taken++; g < groups.sources.size(); g = taken++) {
+            build(groups.sources[g], lane);
+        }
+    });
+    for (LakeGroups::Sources& sources : groups.sources) {
+        const auto g = static_cast<std::size_t>(group_of(order[sources.end - 1]));
+        build(sources, std::nullopt);  // what needs more room than a lane has
+        after.placed[g] = sources.totals.placed_m.value();
+        rounding_m += sources.totals.rounding_m;
     }
 
     const auto b = bedrock.values();
     const auto s = sediment.values();
-    for (std::size_t k = 0; k < groups.cells.size(); ++k) {
+    detail::each_cell(groups.cells.size(), [&](std::size_t k) {
         const std::size_t c = groups.cells[k];
         groups.room[k] = std::max(0.0, groups.top[k] - (b[c] + s[c]));
-        after.open[static_cast<std::size_t>(groups.slot[c])].add(groups.room[k]);
+    });
+    for (std::size_t k = 0; k < groups.cells.size(); ++k) {
+        after.open[static_cast<std::size_t>(group_of(k))].add(groups.room[k]);
     }
     return after;
 }
@@ -165,18 +235,18 @@ void raise_cells(const LakeGroups& groups, std::span<const double> fraction, boo
                  std::span<const double> bedrock, std::span<double> sediment,
                  double& rounding_m) {
     constexpr double inf = std::numeric_limits<double>::infinity();
-    for (std::size_t k = 0; k < groups.cells.size(); ++k) {
+    const auto [raised_m] = detail::sum_cells<1>(groups.cells.size(), [&](std::size_t k, auto& sum) {
         const std::size_t c = groups.cells[k];
         const auto g = static_cast<std::size_t>(groups.slot[c]);
         if (fraction[g] == 0.0 || (after_fans && groups.room[k] == 0.0)) {
-            continue;
+            return;
         }
         const double before = sediment[c];
         double after = 0.0;
         if (fraction[g] < 1.0) {
             const double d = fraction[g] * groups.room[k];
             after = before + d;
-            rounding_m += half_spacing(d) + half_spacing(after);
+            sum[0].add(half_spacing(d) + half_spacing(after));
         } else {
             double top = groups.top[k];
             // The exit's ground after uplift is (b + rise) + s, and top above is
@@ -190,10 +260,11 @@ void raise_cells(const LakeGroups& groups, std::span<const double> fraction, boo
             }
             const double with_room = before + groups.room[k];
             after = raise_to_top(bedrock[c], with_room, top);
-            rounding_m += half_spacing(with_room) + (after - with_room);
+            sum[0].add(half_spacing(with_room) + (after - with_room));
         }
         sediment[c] = after;
-    }
+    });
+    rounding_m += raised_m;
 }
 
 }  // namespace
@@ -205,7 +276,7 @@ LakeFill fill_lakes(LakeGroups& groups, const Field2D<double>& bedrock,
         return result;
     }
     if (fans && !(groups.inflow.size() == groups.cells.size() &&
-                  fans->space.is_queued.size() == bedrock.size())) {
+                  fans->space.marks.size() == bedrock.size())) {
         throw std::invalid_argument("lakes: fans need an inflow per lake cell and their space");
     }
     const std::size_t count = groups.exit.size();

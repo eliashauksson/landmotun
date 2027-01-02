@@ -1,6 +1,7 @@
 #include "sim/fan.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <tuple>
@@ -24,12 +25,30 @@ bool later(const FanEvent& a, const FanEvent& b) {
 
 }  // namespace
 
-void FanSpace::fit(std::size_t cells) {
+void FanLists::fit(std::size_t cells) {
     queued.reserve(cells);
     covered.reserve(cells);
     floor.reserve(cells);
     deposit.reserve(cells);
     events.reserve(cells);
+    room = std::max(room, cells);
+}
+
+void FanLists::clear() {
+    queued.clear();
+    covered.clear();
+    floor.clear();
+    events.clear();
+}
+
+void FanSpace::fit(std::size_t cells) {
+    alone.fit(cells);
+    lanes.resize(lane_count);
+    for (FanLists& lane : lanes) {
+        lane.fit(std::min(cells, lane_cells));
+    }
+    grown.resize(batch);
+    raised.reserve(cells);
 }
 
 Fan::Fan(const DepressionFill& fill, const BoundaryConfig& boundary, const DeltaConfig& delta,
@@ -50,6 +69,7 @@ Fan::Fan(const DeltaConfig& delta, const Field2D<double>& bedrock, Field2D<doubl
       sediment_(sediment),
       amplitude_m_(delta.roughness * delta.topset_slope * bedrock.dx()),
       space_(space),
+      lists_(&space.alone),
       width_(static_cast<std::uint32_t>(bedrock.nx())) {}
 
 Fan::Fan(std::span<const std::int32_t> slot, std::int32_t group, double level_m,
@@ -61,24 +81,81 @@ Fan::Fan(std::span<const std::int32_t> slot, std::int32_t group, double level_m,
     level_m_ = level_m;
 }
 
-// THE SHARE, FILL and DEPOSITS for a volume v at cell m.
-void Fan::place(std::uint32_t m, double v, FanTotals& totals) {
-    const double kept = delta_.kept_share * v;
-    totals.bypass_m.add(v - kept);
-    if (!(kept > 0.0)) {
-        return;
-    }
+void Fan::use_lane(std::size_t lane) {
+    lists_ = &space_.lanes[lane];
+    queued_bit_ = static_cast<std::uint16_t>(1U << lane);
+    shares_marks_ = true;
+}
+
+void Fan::set_source(std::uint32_t m) {
     source_i_ = m % width_;
     source_j_ = m / width_;
-    grow(m, kept);
-    deposit(v, kept, totals);
-    for (const std::uint32_t c : space_.queued) {
-        space_.is_queued[c] = 0;
+}
+
+bool Fan::place(std::uint32_t m, double v, FanTotals& totals) {
+    const double kept = delta_.kept_share * v;
+    if (kept > 0.0) {
+        lists_->clear();
+        const std::optional<GrownFan> fan = grow(m, kept);
+        if (!fan) {
+            return false;
+        }
+        deposit(v, kept, *fan, *lists_, totals);
     }
-    space_.queued.clear();
-    space_.covered.clear();
-    space_.floor.clear();
-    space_.events.clear();
+    totals.bypass_m.add(v - kept);
+    return true;
+}
+
+std::optional<GrownFan> Fan::grow_ahead(std::uint32_t m, double v) {
+    const double kept = delta_.kept_share * v;
+    return kept > 0.0 ? grow(m, kept) : std::nullopt;
+}
+
+void Fan::place_grown(std::uint32_t m, double v, const std::optional<GrownFan>& grown,
+                      const FanLists& lane, FanTotals& totals) {
+    notes_raised_ = true;
+    if (!grown || std::any_of(lane.queued.begin() + static_cast<std::ptrdiff_t>(grown->first_queued),
+                              lane.queued.begin() + static_cast<std::ptrdiff_t>(grown->end_queued),
+                              [this](std::uint32_t c) {
+                                  return is_marked(c, FanSpace::raised_bit);
+                              })) {
+        place(m, v, totals);
+        return;
+    }
+    const double kept = delta_.kept_share * v;
+    set_source(m);
+    deposit(v, kept, *grown, lane, totals);
+    totals.bypass_m.add(v - kept);
+}
+
+void Fan::end_batch() {
+    for (const std::uint32_t c : space_.raised) {
+        unmark(c, FanSpace::raised_bit);
+    }
+    space_.raised.clear();
+}
+
+bool Fan::is_marked(std::uint32_t c, std::uint16_t bit) const {
+    const std::atomic_ref<std::uint16_t> marks(space_.marks[c]);
+    return (marks.load(std::memory_order_relaxed) & bit) != 0;
+}
+
+void Fan::mark(std::uint32_t c, std::uint16_t bit) {
+    if (shares_marks_) {
+        std::atomic_ref<std::uint16_t>(space_.marks[c]).fetch_or(bit, std::memory_order_relaxed);
+    } else {
+        space_.marks[c] |= bit;
+    }
+}
+
+void Fan::unmark(std::uint32_t c, std::uint16_t bit) {
+    const auto others = static_cast<std::uint16_t>(~bit);
+    if (shares_marks_) {
+        std::atomic_ref<std::uint16_t>(space_.marks[c])
+            .fetch_and(others, std::memory_order_relaxed);
+    } else {
+        space_.marks[c] &= others;
+    }
 }
 
 std::uint64_t Fan::dist2(std::uint32_t c) const {
@@ -120,13 +197,13 @@ double Fan::entry_radius(double z, double d) const {
 }
 
 void Fan::push_event(const FanEvent& event) {
-    space_.events.push_back(event);
-    std::push_heap(space_.events.begin(), space_.events.end(), later);
+    lists_->events.push_back(event);
+    std::push_heap(lists_->events.begin(), lists_->events.end(), later);
 }
 
 void Fan::queue_entry(std::uint32_t c, double floor, double r_now) {
-    space_.is_queued[c] = 1;
-    space_.queued.push_back(c);
+    mark(c, queued_bit_);
+    lists_->queued.push_back(c);
     const std::uint64_t d2 = dist2(c);
     const double d = distance(d2);
     push_event({std::max(entry_radius(floor, d), r_now), floor, d2, c, entry_kind});
@@ -137,7 +214,7 @@ std::size_t Fan::queue_neighbours(std::uint32_t c, double r_now) {
     std::size_t of_basin = 0;
     const bool from_land = on_land(c);
     detail::for_neighbours(c, bedrock_.nx(), bedrock_.ny(), [&](std::uint32_t nb) {
-        if (space_.is_queued[nb] == 0 && (in_basin(nb) || on_land(nb)) &&
+        if (!is_marked(nb, queued_bit_) && (in_basin(nb) || on_land(nb)) &&
             !(from_land && outlet(nb))) {
             const double floor = outlet(nb) ? std::max(ground(nb), ground(c)) : ground(nb);
             queue_entry(nb, floor, r_now);
@@ -159,13 +236,40 @@ bool Fan::outlet(std::uint32_t c) const {
     return slot_.empty() && is_outlet_cell(bedrock_.nx(), bedrock_.ny(), c, *boundary_);
 }
 
-// FILL for a fan of volume kept, the K of THE SHARE: finds the covered cells, R*,
-// whether there is a LAST CELL and whether the fan is SHUT IN.
-void Fan::grow(std::uint32_t source, double kept) {
-    partial_last_ = false;
-    shut_in_ = false;
+// FILL for a fan of volume kept, the K of THE SHARE, behind what the lists hold. Takes its
+// own marks back. Empty, and the lists as before, if it finds too little room.
+std::optional<GrownFan> Fan::grow(std::uint32_t source, double kept) {
+    set_source(source);
+    GrownFan fan{.first_queued = lists_->queued.size(), .first_covered = lists_->covered.size()};
+    lists_->events.clear();
+    const bool fits = fill(source, kept, fan);
+    for (std::size_t k = fan.first_queued; k < lists_->queued.size(); ++k) {
+        unmark(lists_->queued[k], queued_bit_);
+    }
+    if (!fits) {
+        lists_->queued.resize(fan.first_queued);
+        lists_->covered.resize(fan.first_covered);
+        lists_->floor.resize(fan.first_covered);
+        return std::nullopt;
+    }
+    fan.end_queued = lists_->queued.size();
+    fan.end_covered = lists_->covered.size();
+    return fan;
+}
+
+// Finds the covered cells, R*, whether there is a LAST CELL and whether the fan is SHUT IN.
+// Returns false as soon as the room may end.
+bool Fan::fill(std::uint32_t source, double kept, GrownFan& fan) {
+    const bool limited = lists_ != &space_.alone;
+    const auto room_for = [&](std::size_t more) {
+        return !limited || lists_->queued.size() + more <= lists_->room;
+    };
+    if (!room_for(1)) {
+        return false;
+    }
+    std::vector<FanEvent>& events = lists_->events;
     queue_entry(source, ground(source), -std::numeric_limits<double>::infinity());
-    double r_now = space_.events.front().r;
+    double r_now = events.front().r;
     double v_now = 0.0;
     std::size_t fore = 0;
     std::size_t top = 0;
@@ -174,18 +278,18 @@ void Fan::grow(std::uint32_t source, double kept) {
         return delta_.foreset_slope * static_cast<double>(fore) +
                delta_.topset_slope * static_cast<double>(top);
     };
-    while (!space_.events.empty()) {
-        const FanEvent event = space_.events.front();
+    while (!events.empty()) {
+        const FanEvent event = events.front();
         if (waiting == 0 && fore == 0 && event.r > r_now) {
             break;  // only LAND is left, and all of it above the fan
         }
         const double at = v_now + rate() * (event.r - r_now);
         if (!(at < kept)) {
-            r_end_ = r_now + (kept - v_now) / rate();
-            return;
+            fan.r_end = r_now + (kept - v_now) / rate();
+            return true;
         }
-        std::pop_heap(space_.events.begin(), space_.events.end(), later);
-        space_.events.pop_back();
+        std::pop_heap(events.begin(), events.end(), later);
+        events.pop_back();
         r_now = event.r;
         v_now = at;
         if (event.kind == switch_kind) {
@@ -195,16 +299,16 @@ void Fan::grow(std::uint32_t source, double kept) {
         }
         const std::uint32_t c = event.cell;
         waiting -= in_basin(c) ? 1 : 0;
-        space_.covered.push_back(c);
-        space_.floor.push_back(event.floor);
+        lists_->covered.push_back(c);
+        lists_->floor.push_back(event.floor);
         const double d = distance(event.dist2);
         const double jump = event.r > entry_radius(event.floor, d)
                                 ? std::max(0.0, surface(r_now, d) - event.floor)
                                 : 0.0;
         if (v_now + jump >= kept) {
-            partial_last_ = true;
-            r_end_ = r_now;
-            return;
+            fan.partial_last = true;
+            fan.r_end = r_now;
+            return true;
         }
         v_now += jump;
         if (d > r_now) {
@@ -214,28 +318,35 @@ void Fan::grow(std::uint32_t source, double kept) {
             ++top;
         }
         if (!outlet(c)) {
+            if (!room_for(8)) {
+                return false;
+            }
             waiting += queue_neighbours(c, r_now);
         }
     }
-    shut_in_ = true;
-    r_end_ = r_now;
+    fan.shut_in = true;
+    fan.r_end = r_now;
+    return true;
 }
 
 // DEPOSITS into the sediment, and off the map at outlet cells and from a SHUT IN
 // fan: v is the source's V, kept its K.
-void Fan::deposit(double v, double kept, FanTotals& totals) {
-    const std::vector<std::uint32_t>& covered = space_.covered;
-    std::vector<double>& dep = space_.deposit;
+void Fan::deposit(double v, double kept, const GrownFan& fan, const FanLists& lists,
+                  FanTotals& totals) {
+    const std::size_t cells = fan.end_covered - fan.first_covered;
+    const auto covered = std::span(lists.covered).subspan(fan.first_covered, cells);
+    const auto floor = std::span(lists.floor).subspan(fan.first_covered, cells);
+    std::vector<double>& dep = lists_->deposit;
     dep.resize(covered.size());
     // The LAST CELL, covered partly, is the last one covered.
-    const std::size_t partial = partial_last_ ? covered.size() - 1 : covered.size();
+    const std::size_t partial = fan.partial_last ? covered.size() - 1 : covered.size();
     CompensatedSum sum;
     std::size_t largest = 0;  // not an outlet cell: the first covered is the source
     for (std::size_t k = 0; k < covered.size(); ++k) {
         const std::uint32_t c = covered[k];
         dep[k] = k == partial
                      ? 0.0
-                     : std::max(0.0, surface(r_end_, distance(dist2(c))) - space_.floor[k]);
+                     : std::max(0.0, surface(fan.r_end, distance(dist2(c))) - floor[k]);
         sum.add(dep[k]);
         const bool larger =
             dep[k] > dep[largest] || (dep[k] == dep[largest] && c < covered[largest]);
@@ -244,18 +355,18 @@ void Fan::deposit(double v, double kept, FanTotals& totals) {
         }
     }
     const double rest = kept - sum.value();
-    const bool rest_leaves = shut_in_ && rest > 0.0;
+    const bool rest_leaves = fan.shut_in && rest > 0.0;
     double rounding = 4.0 * unit_roundoff * v + half_spacing(rest);
     if (!rest_leaves) {
-        const std::size_t target = partial_last_ && rest >= 0.0 ? partial : largest;
+        const std::size_t target = fan.partial_last && rest >= 0.0 ? partial : largest;
         dep[target] = std::max(0.0, dep[target] + rest);
         rounding += half_spacing(dep[target]);
     }
     totals.rounding_m += rounding;
-    if (!partial_last_ && !shut_in_) {  // else rest is a share of the volume
+    if (!fan.partial_last && !fan.shut_in) {  // else rest is a share of the volume
         totals.largest_rest = std::max(totals.largest_rest, std::abs(rest) / kept);
     }
-    totals.shut_in += shut_in_ ? 1 : 0;
+    totals.shut_in += fan.shut_in ? 1 : 0;
 
     CompensatedSum exported;
     const auto sediment = sediment_.values();
@@ -267,6 +378,10 @@ void Fan::deposit(double v, double kept, FanTotals& totals) {
         if (outlet(c)) {
             exported.add(dep[k]);
         } else {
+            if (notes_raised_ && !is_marked(c, FanSpace::raised_bit)) {
+                mark(c, FanSpace::raised_bit);
+                space_.raised.push_back(c);
+            }
             sediment[c] = sediment[c] + dep[k];
             totals.rounding_m += half_spacing(sediment[c]);
         }

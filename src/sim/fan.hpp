@@ -112,6 +112,13 @@
 // The distance is the straight line, so land in front of a source casts no shadow
 // beyond its own cells.
 //
+// SIDE BY SIDE (speed step 3e). Fans are built one after another, and each sees the ground
+// the earlier ones left. All that FILL asks about that ground is that of the cells it
+// queues. So a fan may be grown before the earlier ones are laid down, on another thread, if
+// none of them then raises a cell that it queued; else it is grown again at its turn. Each
+// thread has lists of its own with limited room, and a fan that needs more is grown at its
+// turn, too. So neither the threads nor the room show in the result.
+//
 // ROUNDING of one fan, for the rock ledger (sim/evolution.hpp): 4u * V (u = 2^-53: the
 // compensated sums, and the sums behind the ledger's terms), with V the volume that K is
 // a share of; and half the spacing of doubles at rest, at the dep it was added to, if
@@ -119,6 +126,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -142,18 +150,55 @@ struct FanEvent {
 
 }  // namespace detail
 
-// The working space of fans.
-struct FanSpace {
-    std::vector<std::uint8_t> is_queued;  // one per cell of the map, all 0 between fans
+// The lists of fans that are grown one after another.
+struct FanLists {
     std::vector<std::uint32_t> queued;
     std::vector<std::uint32_t> covered;
     std::vector<double> floor;    // of the covered cells
     std::vector<double> deposit;  // of the covered cells
     std::vector<detail::FanEvent> events;  // a heap, at most one per queued cell
+    std::size_t room = 0;  // how many queued cells they hold
+
+    // Makes room for that many queued cells, so that nothing is allocated once a step has
+    // begun to change the world.
+    void fit(std::size_t cells);
+    void clear();
+};
+
+// A fan after FILL: its part of the lists it was grown in, and how it ended.
+struct GrownFan {
+    std::size_t first_queued = 0;
+    std::size_t end_queued = 0;
+    std::size_t first_covered = 0;
+    std::size_t end_covered = 0;
+    double r_end = 0.0;         // R*
+    bool partial_last = false;  // whether there is a LAST CELL
+    bool shut_in = false;
+};
+
+// The working space of fans.
+struct FanSpace {
+    // How many fans are grown at the same time (SIDE BY SIDE), each in lists of its own.
+    static constexpr std::size_t lane_count = 16;
+    // Of how many sources in turn the fans are grown before they are laid down.
+    static constexpr std::size_t batch = 1024;
+    // The most queued cells that one lane holds.
+    static constexpr std::size_t lane_cells = 65536;
+
+    // One per cell of the map, all 0 between fans. While fans are grown, bit l says that the
+    // cell is queued by the fan of lane l, so lanes share bytes: they set them through
+    // atomics. While fans are laid down, see alone_bit and raised_bit.
+    std::vector<std::uint16_t> marks;
+    static constexpr std::uint16_t alone_bit = 1;   // queued by the fan grown at its turn
+    static constexpr std::uint16_t raised_bit = 2;  // raised by a fan of this batch
+    FanLists alone;                                 // for a fan grown at its turn
+    std::vector<FanLists> lanes;
+    std::vector<std::optional<GrownFan>> grown;  // of a batch
+    std::vector<std::uint32_t> raised;           // the cells with raised_bit
     std::vector<std::size_t> order;  // the caller's sources, as indices into its cells
 
-    // Makes room for a fan of that many cells, so that nothing is allocated once a
-    // step has begun to change the world. is_queued and order are the caller's.
+    // Makes room for a fan of that many cells, and for those SIDE BY SIDE. marks and order
+    // are the caller's.
     void fit(std::size_t cells);
 };
 
@@ -168,7 +213,7 @@ struct FanTotals {
     double largest_rest = 0.0;
 };
 
-// Builds fans one at a time, each on the ground the earlier ones left. The arguments
+// Builds fans, each on the ground the earlier ones left. The arguments
 // must outlive it; their grids and the numbers of delta are not checked.
 class Fan {
 public:
@@ -184,14 +229,32 @@ public:
         const DeltaConfig& delta, const Field2D<double>& bedrock, Field2D<double>& sediment,
         FanSpace& space);
 
-    // THE SHARE (sim/deltas.hpp), FILL and DEPOSITS for a volume v at cell m.
-    void place(std::uint32_t m, double v, FanTotals& totals);
+    // Takes other lists than space.alone. What it is good for is in SIDE BY SIDE.
+    void use_lane(std::size_t lane);
+
+    // THE SHARE (sim/deltas.hpp), FILL and DEPOSITS for a volume v at cell m. Returns false,
+    // with nothing changed, if the lists have too little room, which space.alone never has.
+    bool place(std::uint32_t m, double v, FanTotals& totals);
+
+    // FILL alone, for a volume v at cell m: changes nothing but the lists, where the fan
+    // stays behind those before it. Empty if there is no fan or too little room.
+    std::optional<GrownFan> grow_ahead(std::uint32_t m, double v);
+    // THE SHARE and DEPOSITS of a fan that grow_ahead has grown in that lane with the same m
+    // and v, if no cell it queued has been raised since; else place.
+    void place_grown(std::uint32_t m, double v, const std::optional<GrownFan>& grown,
+                     const FanLists& lane, FanTotals& totals);
+    // Clears what place_grown has noted of raised cells.
+    void end_batch();
 
 private:
     // All but the basin.
     Fan(const DeltaConfig& delta, const Field2D<double>& bedrock, Field2D<double>& sediment,
         FanSpace& space);
 
+    void set_source(std::uint32_t m);
+    bool is_marked(std::uint32_t c, std::uint16_t bit) const;
+    void mark(std::uint32_t c, std::uint16_t bit);
+    void unmark(std::uint32_t c, std::uint16_t bit);
     std::uint64_t dist2(std::uint32_t c) const;
     double distance(std::uint64_t d2) const;
     double offset(std::uint32_t c) const;  // the o of ROUGHNESS
@@ -204,8 +267,10 @@ private:
     void push_event(const detail::FanEvent& event);
     void queue_entry(std::uint32_t c, double floor, double r_now);
     std::size_t queue_neighbours(std::uint32_t c, double r_now);
-    void grow(std::uint32_t source, double kept);
-    void deposit(double v, double kept, FanTotals& totals);
+    std::optional<GrownFan> grow(std::uint32_t source, double kept);
+    bool fill(std::uint32_t source, double kept, GrownFan& fan);
+    void deposit(double v, double kept, const GrownFan& fan, const FanLists& lists,
+                 FanTotals& totals);
 
     // Of the sea; null in a lake.
     const DepressionFill* fill_ = nullptr;
@@ -222,12 +287,13 @@ private:
     double amplitude_m_;
 
     FanSpace& space_;
+    FanLists* lists_;
+    std::uint16_t queued_bit_ = FanSpace::alone_bit;
+    bool shares_marks_ = false;  // with other threads
+    bool notes_raised_ = false;
     std::uint32_t width_;
     std::uint32_t source_i_ = 0;
     std::uint32_t source_j_ = 0;
-    bool partial_last_ = false;  // whether there is a LAST CELL
-    bool shut_in_ = false;
-    double r_end_ = 0.0;  // R*
 };
 
 }  // namespace lm

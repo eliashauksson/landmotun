@@ -63,7 +63,7 @@ struct PreparedStep {
     std::optional<PassingSpace> passing;  // only for PASSING DOWN
     LakeGroups lakes;              // empty unless ground can move, or no lake
     RiverMouths mouths;            // empty unless ground can move
-    std::vector<std::uint32_t> low_ground;  // the marshes' working space
+    LowGround low_ground;  // the marshes' working space
     LandslideSpace slides;         // empty unless landslides run
 
     const DepressionFill& fill() const { return own_fill ? *own_fill : handed->fill; }
