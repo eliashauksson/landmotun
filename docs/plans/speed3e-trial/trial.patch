@@ -1,0 +1,369 @@
+diff -ru a/src/sim/deltas.cpp b/src/sim/deltas.cpp
+--- a/src/sim/deltas.cpp	2027-01-02 07:37:57.000000000 +0000
++++ b/src/sim/deltas.cpp	2027-01-02 07:53:45.325179803 +0000
+@@ -6,6 +6,7 @@
+ #include <stdexcept>
+ 
+ #include "core/ledger.hpp"
++#include "core/parallel.hpp"
+ #include "sim/cell_loops.hpp"
+ #include "sim/neighbours.hpp"
+ 
+@@ -89,10 +90,49 @@
+ 
+     FanTotals totals;
+     totals.rounding_m = mouths.rounding_m;
+-    Fan fan(fill, boundary, delta, bedrock, sediment, offsets, mouths.sea_rises,
+-            mouths.space);
+-    for (const std::size_t k : order) {
+-        fan.place(mouths.cells[k], mouths.volume_m[k], totals);
++    struct Slot { FanSpace space; Fan::End end; };
++    constexpr std::size_t batch = 1024;
++    static std::vector<Slot> slots(batch);
++    static std::vector<std::uint8_t> written;
++    std::vector<std::uint32_t> touched;
++    written.resize(bedrock.size());
++    for (std::size_t from = 0; from < order.size(); from += batch) {
++        const std::size_t n = std::min(batch, order.size() - from);
++        parallel_for(n, 16, [&](std::size_t begin, std::size_t end) {
++            thread_local std::vector<std::uint8_t> marks;
++            marks.resize(bedrock.size());
++            for (std::size_t i = begin; i < end; ++i) {
++                const std::size_t k = order[from + i];
++                const double kept = delta.kept_share * mouths.volume_m[k];
++                if (kept > 0.0) {
++                    Fan fan(fill, boundary, delta, bedrock, sediment, offsets, mouths.sea_rises, slots[i].space);
++                    fan.marks(marks);
++                    slots[i].end = fan.only_grow(mouths.cells[k], kept);
++                }
++            }
++        });
++        for (std::size_t i = 0; i < n; ++i) {
++            const std::size_t k = order[from + i];
++            const double v = mouths.volume_m[k];
++            const double kept = delta.kept_share * v;
++            totals.bypass_m.add(v - kept);
++            if (!(kept > 0.0)) continue;
++            Slot& slot = slots[i];
++            Fan fan(fill, boundary, delta, bedrock, sediment, offsets, mouths.sea_rises, slot.space);
++            fan.marks(mouths.space.is_queued);
++            if (std::ranges::any_of(slot.space.queued, [&](std::uint32_t c) { return written[c] != 0; })) {
++                slot.end = fan.only_grow(mouths.cells[k], kept);
++            }
++            fan.only_deposit(mouths.cells[k], v, slot.end, totals);
++            for (std::size_t j = 0; j < slot.space.covered.size(); ++j) {
++                if (slot.space.deposit[j] != 0.0) {
++                    written[slot.space.covered[j]] = 1;
++                    touched.push_back(slot.space.covered[j]);
++                }
++            }
++        }
++        for (const std::uint32_t c : touched) written[c] = 0;
++        touched.clear();
+     }
+     const double dx2 = bedrock.dx() * bedrock.dx();
+     return {.placed_m3 = totals.placed_m.value() * dx2,
+diff -ru a/src/sim/fan.cpp b/src/sim/fan.cpp
+--- a/src/sim/fan.cpp	2027-01-02 07:37:57.000000000 +0000
++++ b/src/sim/fan.cpp	2027-01-02 07:53:45.331052589 +0000
+@@ -50,7 +50,7 @@
+       sediment_(sediment),
+       amplitude_m_(delta.roughness * delta.topset_slope * bedrock.dx()),
+       space_(space),
+-      width_(static_cast<std::uint32_t>(bedrock.nx())) {}
++      width_(static_cast<std::uint32_t>(bedrock.nx())) { marks_ = &space.is_queued; }
+ 
+ Fan::Fan(std::span<const std::int32_t> slot, std::int32_t group, double level_m,
+          const DeltaConfig& delta, const Field2D<double>& bedrock, Field2D<double>& sediment,
+@@ -73,7 +73,7 @@
+     grow(m, kept);
+     deposit(v, kept, totals);
+     for (const std::uint32_t c : space_.queued) {
+-        space_.is_queued[c] = 0;
++        (*marks_)[c] = 0;
+     }
+     space_.queued.clear();
+     space_.covered.clear();
+@@ -81,6 +81,24 @@
+     space_.events.clear();
+ }
+ 
++Fan::End Fan::only_grow(std::uint32_t m, double kept) {
++    space_.queued.clear(); space_.covered.clear(); space_.floor.clear(); space_.events.clear();
++    source_i_ = m % width_;
++    source_j_ = m / width_;
++    grow(m, kept);
++    for (const std::uint32_t c : space_.queued) {
++        (*marks_)[c] = 0;
++    }
++    return {partial_last_, shut_in_, r_end_};
++}
++
++void Fan::only_deposit(std::uint32_t m, double v, const End& end, FanTotals& totals) {
++    source_i_ = m % width_;
++    source_j_ = m / width_;
++    partial_last_ = end.partial; shut_in_ = end.shut; r_end_ = end.r;
++    deposit(v, delta_.kept_share * v, totals);
++}
++
+ std::uint64_t Fan::dist2(std::uint32_t c) const {
+     const std::int64_t di = static_cast<std::int64_t>(c % width_) - source_i_;
+     const std::int64_t dj = static_cast<std::int64_t>(c / width_) - source_j_;
+@@ -125,7 +143,7 @@
+ }
+ 
+ void Fan::queue_entry(std::uint32_t c, double floor, double r_now) {
+-    space_.is_queued[c] = 1;
++    (*marks_)[c] = 1;
+     space_.queued.push_back(c);
+     const std::uint64_t d2 = dist2(c);
+     const double d = distance(d2);
+@@ -137,7 +155,7 @@
+     std::size_t of_basin = 0;
+     const bool from_land = on_land(c);
+     detail::for_neighbours(c, bedrock_.nx(), bedrock_.ny(), [&](std::uint32_t nb) {
+-        if (space_.is_queued[nb] == 0 && (in_basin(nb) || on_land(nb)) &&
++        if ((in_basin(nb) || on_land(nb)) && (*marks_)[nb] == 0 &&
+             !(from_land && outlet(nb))) {
+             const double floor = outlet(nb) ? std::max(ground(nb), ground(c)) : ground(nb);
+             queue_entry(nb, floor, r_now);
+diff -ru a/src/sim/fan.hpp b/src/sim/fan.hpp
+--- a/src/sim/fan.hpp	2027-01-02 07:37:57.000000000 +0000
++++ b/src/sim/fan.hpp	2027-01-02 07:53:45.331133237 +0000
+@@ -187,7 +187,14 @@
+     // THE SHARE (sim/deltas.hpp), FILL and DEPOSITS for a volume v at cell m.
+     void place(std::uint32_t m, double v, FanTotals& totals);
+ 
++    // TRIAL: only FILL, into the space, with marks of its own; and DEPOSITS of such a fan.
++    struct End { bool partial = false; bool shut = false; double r = 0.0; };
++    void marks(std::vector<std::uint8_t>& m) { marks_ = &m; }
++    End only_grow(std::uint32_t m, double kept);
++    void only_deposit(std::uint32_t m, double v, const End& end, FanTotals& totals);
++
+ private:
++    std::vector<std::uint8_t>* marks_ = nullptr;
+     // All but the basin.
+     Fan(const DeltaConfig& delta, const Field2D<double>& bedrock, Field2D<double>& sediment,
+         FanSpace& space);
+diff -ru a/src/sim/lakes.cpp b/src/sim/lakes.cpp
+--- a/src/sim/lakes.cpp	2027-01-02 07:37:57.000000000 +0000
++++ b/src/sim/lakes.cpp	2027-01-02 07:53:45.332366992 +0000
+@@ -7,6 +7,7 @@
+ #include <stdexcept>
+ #include <vector>
+ 
++#include "core/parallel.hpp"
+ #include "sim/cell_loops.hpp"
+ 
+ namespace lm {
+@@ -34,38 +35,56 @@
+     const auto receiver = routing.receiver.values();
+     groups.slot.assign(ground.size(), LakeGroups::none);
+     auto& slot = groups.slot;
+-    std::vector<std::uint32_t> places;  // of the lake cells in the stack
+-    detail::find_cells(routing.stack.size(), places,
+-                       [&](std::size_t at) { return depth[routing.stack[at]] > 0.0; });
+-    for (const std::uint32_t at : places) {
+-        const std::uint32_t c = routing.stack[at];
+-        const std::uint32_t r = receiver[c];
+-        if (depth[r] > 0.0) {
+-            slot[c] = slot[r];
+-            continue;
+-        }
+-        if (slot[r] == LakeGroups::none) {
+-            slot[r] = -2 - static_cast<std::int32_t>(groups.exit.size());
+-            groups.exit.push_back(r);
+-            groups.first_at.push_back(at);
++    struct Piece { std::vector<std::uint32_t> cells, exit, first_at; std::int32_t before = 0; };
++    std::vector<Piece> pieces(routing.pieces());
++    for_stack_pieces(routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
++        Piece& own = pieces[i];
++        const auto begin = static_cast<std::uint32_t>(piece.data() - routing.stack.data());
++        for (std::size_t k = 0; k < piece.size(); ++k) {
++            const std::uint32_t c = piece[k];
++            if (!(depth[c] > 0.0)) continue;
++            own.cells.push_back(c);
++            const std::uint32_t r = receiver[c];
++            if (depth[r] > 0.0) {
++                slot[c] = slot[r];
++                continue;
++            }
++            if (slot[r] == LakeGroups::none) {
++                slot[r] = -2 - static_cast<std::int32_t>(own.exit.size());
++                own.exit.push_back(r);
++                own.first_at.push_back(begin + static_cast<std::uint32_t>(k));
++            }
++            slot[c] = -2 - slot[r];
+         }
+-        slot[c] = static_cast<std::int32_t>(groups.group_of_exit(r));
+-    }
++    });
++    for (Piece& own : pieces) {
++        own.before = static_cast<std::int32_t>(groups.exit.size());
++        groups.exit.insert(groups.exit.end(), own.exit.begin(), own.exit.end());
++        groups.first_at.insert(groups.first_at.end(), own.first_at.begin(), own.first_at.end());
++    }
++    parallel_for(pieces.size(), 1, [&](std::size_t b, std::size_t e) {
++        for (; b < e; ++b) {
++            for (const std::uint32_t c : pieces[b].cells) slot[c] += pieces[b].before;
++            for (const std::uint32_t x : pieces[b].exit) slot[x] -= pieces[b].before;
++        }
++    });
+ 
+     // Room and capacity, in increasing cell index.
+     const auto filled = fill.filled.values();
+     const auto z = ground.values();
+     std::vector<CompensatedSum> capacity(groups.exit.size());
+-    std::vector<std::uint32_t> lake_cells;
++    auto& lake_cells = groups.cells;
+     detail::find_cells(z.size(), lake_cells, [&](std::size_t c) { return depth[c] > 0.0; });
+-    for (const std::uint32_t c : lake_cells) {
++    groups.room.resize(lake_cells.size());
++    groups.top.resize(lake_cells.size());
++    detail::each_cell(lake_cells.size(), [&](std::size_t k) {
++        const std::uint32_t c = lake_cells[k];
+         const auto g = static_cast<std::size_t>(slot[c]);
+-        const double top = filled[c] + rise(groups.exit[g]);
+-        const double room = std::max(0.0, top - (z[c] + rise(c)));
+-        groups.cells.push_back(static_cast<std::uint32_t>(c));
+-        groups.room.push_back(room);
+-        groups.top.push_back(top);
+-        capacity[g].add(room);
++        groups.top[k] = filled[c] + rise(groups.exit[g]);
++        groups.room[k] = std::max(0.0, groups.top[k] - (z[c] + rise(c)));
++    });
++    for (std::size_t k = 0; k < lake_cells.size(); ++k) {
++        capacity[static_cast<std::size_t>(slot[lake_cells[k]])].add(groups.room[k]);
+     }
+     groups.capacity.reserve(capacity.size());
+     for (const CompensatedSum& sum : capacity) {
+@@ -129,7 +148,18 @@
+                             .foreset_slope = law.foreset_slope,
+                             .roughness = 0.0,
+                             .kept_share = 1.0};
++    struct Run { std::size_t first, end; double rounding = 0.0; };
++    std::vector<Run> runs;
+     for (std::size_t first = 0; first < order.size();) {
++        std::size_t end = first;
++        while (end < order.size() && group_of(order[end]) == group_of(order[first])) ++end;
++        runs.push_back({first, end});
++        first = end;
++    }
++    parallel_for(runs.size(), 4, [&](std::size_t rb, std::size_t re) {
++      thread_local FanSpace own_space;
++      for (; rb < re; ++rb) {
++        std::size_t first = runs[rb].first;
+         const std::int32_t slot = group_of(order[first]);
+         const auto g = static_cast<std::size_t>(slot);
+         CompensatedSum total;
+@@ -139,22 +169,27 @@
+         }
+         const double share = groups.river[g] / total.value();
+         Fan fan(groups.slot, slot, groups.top[order[first]], shape, bedrock, sediment,
+-                law.space);
++                own_space);
++        fan.marks(law.space.is_queued);
+         FanTotals totals;
+         for (; first < end; ++first) {
+             const std::size_t k = order[first];
+             fan.place(groups.cells[k], groups.inflow[k] * share, totals);
+         }
+         after.placed[g] = totals.placed_m.value();
+-        rounding_m += totals.rounding_m;
+-    }
++        runs[rb].rounding = totals.rounding_m;
++      }
++    });
++    for (const Run& run : runs) rounding_m += run.rounding;
+ 
+     const auto b = bedrock.values();
+     const auto s = sediment.values();
+-    for (std::size_t k = 0; k < groups.cells.size(); ++k) {
++    detail::each_cell(groups.cells.size(), [&](std::size_t k) {
+         const std::size_t c = groups.cells[k];
+         groups.room[k] = std::max(0.0, groups.top[k] - (b[c] + s[c]));
+-        after.open[static_cast<std::size_t>(groups.slot[c])].add(groups.room[k]);
++    });
++    for (std::size_t k = 0; k < groups.cells.size(); ++k) {
++        after.open[static_cast<std::size_t>(groups.slot[groups.cells[k]])].add(groups.room[k]);
+     }
+     return after;
+ }
+@@ -165,18 +200,18 @@
+                  std::span<const double> bedrock, std::span<double> sediment,
+                  double& rounding_m) {
+     constexpr double inf = std::numeric_limits<double>::infinity();
+-    for (std::size_t k = 0; k < groups.cells.size(); ++k) {
++    const auto [rounded] = detail::sum_cells<1>(groups.cells.size(), [&](std::size_t k, auto& sum) {
+         const std::size_t c = groups.cells[k];
+         const auto g = static_cast<std::size_t>(groups.slot[c]);
+         if (fraction[g] == 0.0 || (after_fans && groups.room[k] == 0.0)) {
+-            continue;
++            return;
+         }
+         const double before = sediment[c];
+         double after = 0.0;
+         if (fraction[g] < 1.0) {
+             const double d = fraction[g] * groups.room[k];
+             after = before + d;
+-            rounding_m += half_spacing(d) + half_spacing(after);
++            sum[0].add(half_spacing(d) + half_spacing(after));
+         } else {
+             double top = groups.top[k];
+             // The exit's ground after uplift is (b + rise) + s, and top above is
+@@ -190,10 +225,11 @@
+             }
+             const double with_room = before + groups.room[k];
+             after = raise_to_top(bedrock[c], with_room, top);
+-            rounding_m += half_spacing(with_room) + (after - with_room);
++            sum[0].add(half_spacing(with_room) + (after - with_room));
+         }
+         sediment[c] = after;
+-    }
++    });
++    rounding_m += rounded;
+ }
+ 
+ }  // namespace
+diff -ru a/src/sim/marshes.cpp b/src/sim/marshes.cpp
+--- a/src/sim/marshes.cpp	2027-01-02 07:37:57.000000000 +0000
++++ b/src/sim/marshes.cpp	2027-01-02 07:53:45.332692007 +0000
+@@ -37,8 +37,10 @@
+     detail::find_cells(loose.size(), low, [&](std::size_t k) { return need(k) > 0.0; });
+     // One sum over all cells, since it says how much each of them gets.
+     CompensatedSum needs_m;
+-    for (const std::uint32_t k : low) {
+-        needs_m.add(need(k));
++    std::vector<double> needs(low.size());
++    detail::each_cell(low.size(), [&](std::size_t i) { needs[i] = need(low[i]); });
++    for (const double n : needs) {
++        needs_m.add(n);
+     }
+     if (!(needs_m.value() > 0.0)) {
+         return {};
+@@ -46,18 +48,17 @@
+     const double part = std::min(1.0, mud_m / needs_m.value());
+ 
+     // A need is that of its cell alone, so it is still the one of the first walk.
+-    CompensatedSum placed_m;
+-    double rounding_m = 0.0;  // a bound, so a plain sum is enough
+-    for (const std::uint32_t k : low) {
+-        const double d = part * need(k);
++    const auto [placed, rounding_m] = detail::sum_cells<2>(low.size(), [&](std::size_t i, auto& sum) {
++        const std::uint32_t k = low[i];
++        const double d = part * needs[i];
+         if (d > 0.0) {
+             loose[k] = loose[k] + d;
+-            placed_m.add(d);
+-            rounding_m += half_spacing(loose[k]);
++            sum[0].add(d);
++            sum[1].add(half_spacing(loose[k]));
+         }
+-    }
++    });
+     const double dx2 = bedrock.dx() * bedrock.dx();
+-    return {.placed_m3 = placed_m.value() * dx2, .rounding_m3 = rounding_m * dx2};
++    return {.placed_m3 = placed * dx2, .rounding_m3 = rounding_m * dx2};
+ }
+ 
+ }  // namespace lm
