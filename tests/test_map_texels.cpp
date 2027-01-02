@@ -104,7 +104,8 @@ TEST_CASE("map texels: each array holds its own field", "[map_texels]") {
                                                 0, 0, 0, 0,  //
                                                 0, 0, 0, 1});
     for (std::size_t k = 0; k < texels.gravel.size(); ++k) {
-        CHECK(int{texels.gravel[k]} == static_cast<int>(std::lround(255.0 * static_cast<double>(k) / 11.0)));
+        const long share = std::lround(255.0 * static_cast<double>(k) / 11.0);
+        CHECK(long{texels.gravel[k]} == share);
     }
     // One cell west, or to itself, with the water of both.
     for (int j = 0; j < 3; ++j) {
@@ -113,8 +114,9 @@ TEST_CASE("map texels: each array holds its own field", "[map_texels]") {
                 return static_cast<double>(texels.water[static_cast<std::size_t>(4 * j + at)]);
             };
             INFO("cell " << i << ", " << j);
-            CHECK(int{texels.links(i, j)} ==
-                  int{lm::river_link_byte(i == 0 ? 0 : -1, 0, water(i), water(std::max(i - 1, 0)))});
+            const std::uint8_t link =
+                lm::river_link_byte(i == 0 ? 0 : -1, 0, water(i), water(std::max(i - 1, 0)));
+            CHECK(int{texels.links(i, j)} == int{link});
         }
     }
     const Field2D<float> nearby = lm::nearby_river_areas(texels.links, map.area);

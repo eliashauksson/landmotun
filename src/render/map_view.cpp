@@ -8,8 +8,10 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include "render/gl_context.hpp"
@@ -40,7 +42,7 @@ bool can_draw_into(int nx, int ny) {
 }
 
 // An array of a map's texels and the texture that it goes to.
-struct Layer {
+struct SentArray {
     GLuint* texture = nullptr;  // 0 until it is made, and if it cannot be made
     std::vector<const GLuint*> needs;  // without one of these it is left out
     int nx = 0;
@@ -53,25 +55,31 @@ struct Layer {
     std::function<void()> free_texels;
 };
 
-// Makes the layer's texture, still without its texels. Whether it could is for glGetError.
-void make_texture(const Layer& layer) {
-    glCreateTextures(GL_TEXTURE_2D, 1, layer.texture);
+// How many of the rows that are left go into so many bytes: at least one.
+int rows_within(std::size_t bytes, std::size_t row_bytes, int rows_left) {
+    return static_cast<int>(
+        std::clamp<std::size_t>(bytes / row_bytes, 1, static_cast<std::size_t>(rows_left)));
+}
+
+// Makes the array's texture, still without its texels. Whether it could is for glGetError.
+void make_texture(const SentArray& array) {
+    glCreateTextures(GL_TEXTURE_2D, 1, array.texture);
     // One level only. The default minifying filter wants mipmaps, and a
     // texture without them would read as zero, so set both filters (an integer
     // texture needs them nearest).
-    glTextureStorage2D(*layer.texture, 1, layer.internal_format, layer.nx, layer.ny);
-    glTextureParameteri(*layer.texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTextureParameteri(*layer.texture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTextureStorage2D(*array.texture, 1, array.internal_format, array.nx, array.ny);
+    glTextureParameteri(*array.texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTextureParameteri(*array.texture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
-// Copies rows of the layer. Row j = 0 (south) of a Field2D becomes texture row 0, so
+// Copies rows of the array. Row j = 0 (south) of a Field2D becomes texture row 0, so
 // texelFetch(ivec2(i, j)) reads cell (i, j).
-void send_rows(const Layer& layer, int first, int count) {
+void send_rows(const SentArray& array, int first, int count) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);  // rows are packed tightly
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    const std::size_t row_bytes = static_cast<std::size_t>(layer.nx) * layer.texel_bytes;
-    glTextureSubImage2D(*layer.texture, 0, 0, first, layer.nx, count, layer.format, layer.type,
-                        layer.texels + static_cast<std::size_t>(first) * row_bytes);
+    const std::size_t row_bytes = static_cast<std::size_t>(array.nx) * array.texel_bytes;
+    glTextureSubImage2D(*array.texture, 0, 0, first, array.nx, count, array.format, array.type,
+                        array.texels + static_cast<std::size_t>(first) * row_bytes);
 }
 
 // Levels in a full mip chain: each halves the size, down to 1 x 1.
@@ -138,9 +146,9 @@ void MapRenderer::delete_textures(Source& source) {
 struct MapRenderer::Sending {
     MapTexels texels;
     Source map;
-    std::vector<Layer> layers;  // they point into texels and map
-    std::size_t layer = 0;      // the one being sent
-    int rows = 0;               // of it that are sent, or of the coloured copy that are drawn
+    std::vector<SentArray> arrays;  // they point into texels and map
+    std::size_t array = 0;          // the one being sent
+    int rows = 0;                   // of it that are sent, or of the coloured copy that are drawn
     // What the coloured copy is being made with. Unset before it is begun.
     std::optional<Layers> coloured;
     double coloured_threshold_m2 = 0.0;
@@ -151,13 +159,14 @@ struct MapRenderer::Sending {
     Sending(const Sending&) = delete;
     Sending& operator=(const Sending&) = delete;
 
-    // Adds the layer of these texels, unless there are none.
+    // Adds the array of these texels, unless there are none.
     template <typename Texel>
     void add(std::vector<Texel>& values, GLuint& texture, std::vector<const GLuint*> needs,
              GLenum internal_format) {
         // Assigned from a new one, which frees the memory.
         add(std::span<const Texel>(values), map.extent.nx, map.extent.ny, texture,
-            std::move(needs), internal_format, GL_RED, [&values] { values = std::vector<Texel>(); });
+            std::move(needs), internal_format, GL_RED,
+            [&values] { values = std::vector<Texel>(); });
     }
     template <typename Texel>
     void add(Field2D<Texel>& values, GLuint& texture, std::vector<const GLuint*> needs,
@@ -174,7 +183,7 @@ private:
         if (values.empty()) {
             return;
         }
-        layers.push_back({.texture = &texture,
+        arrays.push_back({.texture = &texture,
                           .needs = std::move(needs),
                           .nx = nx,
                           .ny = ny,
@@ -232,47 +241,46 @@ bool MapRenderer::send(std::size_t most_bytes) {
     }
     clear_gl_errors();
     std::size_t left = most_bytes;
-    if (!send_layers(left)) {
+    if (!send_arrays(left)) {
         return false;
     }
     return colour_sent(left);
 }
 
-// Sends at least a row, and returns whether all the layers are there.
-bool MapRenderer::send_layers(std::size_t& left) {
+// Sends at least a row, and returns whether all the arrays are there.
+bool MapRenderer::send_arrays(std::size_t& left) {
     Sending& next = *sending_;
-    for (; next.layer < next.layers.size(); ++next.layer, next.rows = 0) {
-        const Layer& layer = next.layers[next.layer];
+    for (; next.array < next.arrays.size(); ++next.array, next.rows = 0) {
+        const SentArray& array = next.arrays[next.array];
         const bool wanted =
-            std::ranges::all_of(layer.needs, [](const GLuint* other) { return *other != 0; });
+            std::ranges::all_of(array.needs, [](const GLuint* other) { return *other != 0; });
         if (wanted) {
             if (left == 0) {
                 return false;
             }
             if (next.rows == 0) {
-                make_texture(layer);
+                make_texture(array);
             }
-            const std::size_t row_bytes = static_cast<std::size_t>(layer.nx) * layer.texel_bytes;
-            const int rows = static_cast<int>(std::clamp<std::size_t>(
-                left / row_bytes, 1, static_cast<std::size_t>(layer.ny - next.rows)));
-            send_rows(layer, next.rows, rows);
+            const std::size_t row_bytes = static_cast<std::size_t>(array.nx) * array.texel_bytes;
+            const int rows = rows_within(left, row_bytes, array.ny - next.rows);
+            send_rows(array, next.rows, rows);
             next.rows += rows;
             left -= std::min(left, static_cast<std::size_t>(rows) * row_bytes);
             if (const GLenum error = glGetError(); error != GL_NO_ERROR) {
                 clear_gl_errors();
-                glDeleteTextures(1, layer.texture);
-                *layer.texture = 0;  // the map is then shown without what it is for
-                if (layer.texture == &next.map.elevation) {
+                glDeleteTextures(1, array.texture);
+                *array.texture = 0;  // the map is then shown without what it is for
+                if (array.texture == &next.map.elevation) {
                     sending_.reset();
                     throw std::runtime_error(
                         "MapRenderer: could not create the texture (GL error " +
                         std::to_string(error) + ")");
                 }
-            } else if (next.rows < layer.ny) {
+            } else if (next.rows < array.ny) {
                 return false;
             }
         }
-        layer.free_texels();
+        array.free_texels();
     }
     return true;
 }
@@ -315,8 +323,7 @@ bool MapRenderer::colour_sent(std::size_t left) {
         const int ny = map.extent.ny;
         if (next.rows < ny) {
             const std::size_t row_bytes = 4 * static_cast<std::size_t>(map.extent.nx);
-            const int rows = static_cast<int>(
-                std::clamp<std::size_t>(left / row_bytes, 1, static_cast<std::size_t>(ny - next.rows)));
+            const int rows = rows_within(left, row_bytes, ny - next.rows);
             if (!draw_colour_rows(map, next.rows, rows)) {
                 next.map.colour = 0;
             }

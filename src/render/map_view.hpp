@@ -239,7 +239,7 @@ private:
                    std::optional<PixelRows> rows = std::nullopt) const;
 
     // The two halves of send().
-    bool send_layers(std::size_t& left);
+    bool send_arrays(std::size_t& left);
     bool colour_sent(std::size_t left);
 
     // The coloured copy of a map: an empty texture, rows of the map in it with the chosen

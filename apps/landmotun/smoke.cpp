@@ -41,6 +41,7 @@ Smoke::Smoke(const fs::path& folder, ControlsState& controls) : folder_(folder) 
     controls.export_dir = (folder_ / "export").string();
     controls.screenshot_dir = (folder_ / "screenshots").string();
     controls.run.pace_yr_per_s = 0.0;
+    controls.run.share = small_share;
 }
 
 const std::vector<Smoke::Entry>& Smoke::entries() {
@@ -49,6 +50,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"play", &Smoke::check_play},
         {"pause", &Smoke::check_pause},
         {"step", &Smoke::check_step},
+        {"a picture comes in parts, or in one", &Smoke::check_picture_in_parts},
         {"save", &Smoke::check_save},
         {"load", &Smoke::check_load},
         {"a file from the dialog is loaded", &Smoke::check_picked_file},

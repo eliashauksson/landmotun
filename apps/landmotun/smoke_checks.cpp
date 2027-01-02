@@ -133,6 +133,48 @@ Smoke::Verdict Smoke::check_step() {
                 num(state.map.world.time_s / lm::seconds_per_year) + " yr");
 }
 
+// Until the last part is there, the old map is on screen and the state's, and the app says that
+// the step is not finished.
+Smoke::Verdict Smoke::check_picture_in_parts() {
+    ControlsState& state = controls();
+    const auto begin_step = [&](const FrameShare& share) {
+        state.run.share = share;
+        time_before_s_ = state.map.world.time_s;
+        frames_arriving_ = 0;
+        one_more_step();
+    };
+    if (phase_ == 0) {
+        begin_step(small_share);
+        phase_ = 1;
+    }
+    if (state.run.arriving) {
+        ++frames_arriving_;
+        if (state.map.world.time_s != time_before_s_ || state.run.status.idle) {
+            return fail("the picture counted as shown before all of it was there");
+        }
+        return wait("the picture's other parts");
+    }
+    if (!step_done()) {
+        return wait("one more step");
+    }
+    if (!(state.map.world.time_s > time_before_s_)) {
+        return fail("the step did not advance the time");
+    }
+    if (phase_ == 1) {
+        if (frames_arriving_ < 3) {
+            return fail("it came within " + std::to_string(frames_arriving_ + 1) + " frames");
+        }
+        frames_in_parts_ = frames_arriving_;
+        begin_step(FrameShare());
+        return go_on(2, "a step whose picture one frame can send");
+    }
+    state.run.share = small_share;  // for the checks to come
+    if (frames_arriving_ != 0) {
+        return fail("a small map waited for a second frame");
+    }
+    return pass("in " + std::to_string(frames_in_parts_ + 1) + " frames, then in one");
+}
+
 Smoke::Verdict Smoke::check_save() {
     ControlsState& state = controls();
     set_name("world");

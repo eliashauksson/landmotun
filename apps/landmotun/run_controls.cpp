@@ -45,14 +45,9 @@ void record_picture(PictureStats& stats, const LastPicture& picture) {
     stats.upload_s += picture.upload_s;
 }
 
-// What one frame sends, so that it does not stand still. A cell takes some 26 bytes with its
-// colour: up to about 800 x 800 cells all go in one frame, and 4096 x 4096 in some 27.
-constexpr std::size_t bytes_per_frame = std::size_t{16} << 20;
-constexpr std::size_t tiles_per_frame = 256;
-
 // Sends the next part of a map's texels and tiles, and returns whether all are there.
-bool send_part(Arriving& arriving, lm::MapRenderer& renderer, lm::TerrainRenderer& terrain,
-               lm::MapTexels& texels, std::optional<lm::PictureDetail>* detail) {
+bool send_part(Arriving& arriving, const FrameShare& share, lm::MapRenderer& renderer,
+               lm::TerrainRenderer& terrain, lm::MapTexels& texels, std::optional<lm::PictureDetail>* detail) {
     if (!arriving.begun) {
         renderer.begin(std::move(texels));
         if (detail != nullptr && *detail) {
@@ -61,8 +56,8 @@ bool send_part(Arriving& arriving, lm::MapRenderer& renderer, lm::TerrainRendere
         }
         arriving.begun = true;
     }
-    return renderer.send(bytes_per_frame) &&
-           (detail == nullptr || !*detail || terrain.send(tiles_per_frame));
+    return renderer.send(share.bytes) &&
+           (detail == nullptr || !*detail || terrain.send(share.tiles));
 }
 
 // Goes on with the picture that arrives. Returns whether it is done with: shown, or refused.
@@ -72,7 +67,8 @@ bool show_picture(ControlsState& state, lm::MapRenderer& renderer,
     const auto start = Clock::now();
     bool sent = false;
     const auto failure = lm::failure_of("Drawing the world", [&] {
-        sent = send_part(arriving, renderer, terrain, picture.texels, &picture.detail);
+        sent = send_part(arriving, state.run.share, renderer, terrain, picture.texels,
+                         &picture.detail);
         if (sent) {
             show_map(state, renderer, std::move(picture.map));
             if (picture.detail) {
@@ -113,7 +109,7 @@ NewMapIs show_new_map(ControlsState& state, lm::MapRenderer& renderer,
     const std::size_t pending_changes = state.run.status.pending_changes;
     bool sent = false;
     if (const auto failure = lm::failure_of("Showing the new map", [&] {
-            sent = send_part(arriving, renderer, terrain, made.texels, nullptr);
+            sent = send_part(arriving, state.run.share, renderer, terrain, made.texels, nullptr);
         })) {
         report_error(state, *failure);
         return NewMapIs::refused;

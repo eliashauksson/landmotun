@@ -200,8 +200,8 @@ bool TerrainRenderer::send(std::size_t most_tiles) {
     if (!make_tile_textures(next_textures_, no_room_for_next_)) {
         return true;
     }
-    const std::size_t end =
-        next_sent_ + std::min(std::max<std::size_t>(most_tiles, 1), next_tiles_.size() - next_sent_);
+    const std::size_t left = next_tiles_.size() - next_sent_;
+    const std::size_t end = next_sent_ + std::min(std::max<std::size_t>(most_tiles, 1), left);
     for (; next_sent_ < end; ++next_sent_) {
         DetailFrame::Made& made = next_tiles_[next_sent_];
         upload_tile(next_textures_, made.slot, made.tile);
