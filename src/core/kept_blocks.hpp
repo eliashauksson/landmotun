@@ -10,10 +10,10 @@
 // Nothing but time and memory depends on it: a block comes back with what its last owner left
 // in it, as any block of operator new may.
 //
-// What is kept is bounded twice: next_step frees every block that the step before did not ask
-// for, and a block that would bring the whole above the keeper's limit is freed as ever. The
-// limit of a run, kept_bytes_per_cell, holds most of the gain: of a 4096 x 4096 step without
-// keeping, 3.45 s, it takes LIMITED, and no limit takes FREE, for 11 and 19 % more memory.
+// What is kept is bounded twice. next_step frees every block that the step before did not ask
+// for. And a block that would bring the whole above the keeper's limit is freed as ever. For a
+// run the limit is kept_bytes_per_cell: at 4096 x 4096 a step then needs 10 % more memory at
+// its peak, without a limit 19 % for a step that is 3 to 4 % shorter (lmcli, speed step 3e).
 
 #include <atomic>
 #include <cstddef>

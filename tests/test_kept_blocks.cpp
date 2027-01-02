@@ -21,7 +21,7 @@ std::uintptr_t freed_block(std::size_t size) {
     return at;
 }
 
-std::uintptr_t place_of(const void* block) { return reinterpret_cast<std::uintptr_t>(block); }
+[[maybe_unused]] std::uintptr_t place_of(const void* block) { return reinterpret_cast<std::uintptr_t>(block); }
 
 }  // namespace
 
@@ -49,10 +49,10 @@ TEST_CASE("a large block is kept for the next request that it fits", "[core]") {
     }
 
     // Of two that fit, the smaller.
+    lm::detail::free_kept_blocks();
     void* const larger = ::operator new(size + 2 * mib);
     void* const smaller = ::operator new(size + mib);
     const std::uintptr_t place = place_of(smaller);
-    lm::detail::free_kept_blocks();
     ::operator delete(larger);
     ::operator delete(smaller);
     void* const fitting = ::operator new(size);

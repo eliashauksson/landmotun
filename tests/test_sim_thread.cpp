@@ -17,6 +17,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/hash.hpp"
+#include "core/kept_blocks.hpp"
 #include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "detail/tile_cache.hpp"
@@ -498,6 +499,32 @@ TEST_CASE("sim thread: a limited run keeps to its rate and can be stopped", "[se
     sim.pause();  // wakes the worker from its long wait
     wait_idle(sim, seen);
     REQUIRE(seen.picture->steps == 1);
+}
+
+TEST_CASE("sim thread: memory is kept while playing and given back by a pause", "[session]") {
+#ifdef LM_HUGE_PAGES
+    lm::Config config = check_config();
+    config.map.nx = 1024;  // arrays large enough to be kept
+    config.map.ny = 768;
+    SimThread sim;
+    sim.set_max_steps_per_second(1e-300);  // one step, and then it waits for the next
+    sim.adopt(lm::generate_world(config));
+    sim.play(lm::run_settings(config));
+    Seen seen;
+    poll_until(sim, seen, [&] { return seen.status.steps == 1; });
+    CHECK(lm::KeepBlocks::kept_bytes() > 0);
+    CHECK(lm::KeepBlocks::kept_bytes() <= lm::kept_bytes_per_cell * 1024 * 768);
+    sim.pause();
+    poll_until(sim, seen, [&] {
+        return seen.status.idle && lm::KeepBlocks::kept_bytes() == 0;
+    });
+    sim.step(lm::run_settings(config));
+    poll_until(sim, seen, [&] {
+        return seen.status.idle && seen.status.steps == 2 && lm::KeepBlocks::kept_bytes() == 0;
+    });
+#else
+    SKIP("this build keeps the system's operator new");
+#endif
 }
 
 TEST_CASE("sim thread: play again while playing changes the step from the next one",

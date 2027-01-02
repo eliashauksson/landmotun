@@ -66,3 +66,15 @@ Today and memory kept at 4096² ran twice, which the figures show; the others ar
 
 - Shared perfectly, all the one-core work would give 0.8 s, but that can't be reached. Most of the small loops follow a chain, such as water down a river.
 - Faster passes in the erosion, 1.3 s and the largest stage: it already runs on all cores.
+
+## Execute notes
+
+Built by Claude Opus 5.6 on `step/speed3e`, on top of `main` at 1598077 (3b).
+
+- **The fans in the sea** go as planned: 1024 at a time are grown by 16 lanes, each with room for 65536 queued cells, then laid down in today's order (SIDE BY SIDE, `sim/fan.hpp`). A fan that needs more room, or that queued a cell raised since, is grown at its turn. **The fans in lakes** go lake by lake in the same lanes.
+- **Lake groups** are numbered in the pieces of the stack that the routing already has; levels, rooms and the marshes' needs are worked out on all cores. What moves rock is still added up on one.
+- **Memory kept between steps** is done by our own `operator new`, not by a setting of the system's allocator, so that it can have a limit and be given back (`core/kept_blocks.hpp`). The limit is 64 bytes a cell. Without one a 4096² step would be another 3 to 4 % shorter, for 19 % more memory instead of 10.
+- **The small loops:** the sum of rock and sediment. And, not in the plan but the same kind of work, the large arrays that were set to a first value on one core, before each step, are now set on all cores or, where nothing reads that value, not at all (`RawVector`, `core/field2d.hpp`). To be sure of the second, a build that fills them with NaN instead passed all of `ctest` and gave the same 2048² world.
+- **In the cloud** (4 cores; `lmcli`, both programs in turn, median of three): a 4096² step from 60 kyr 3.32 to 2.84 s with 10 % more memory at the peak, 2048² from 160 kyr 0.73 to 0.65 s with 19 %, 1024² 0.194 to 0.190 s with 27 %, some 80 MiB.
+- **Same land:** `speed_compare.py bits` says "same" in all 18 cases, and so are the 2048² world after 36 steps with the sea falling and rising, three times over, and the 4096² world after three.
+- **New tests:** the fans in the sea against the same fans built one by one, with over 3000 sources, and with one fan that needs more than a lane's room; the numbers of lake groups against their definition; the fans of some 400 lakes against each lake alone; a lake's fan over a lane's room; the kept blocks; and that Pause gives the memory back. Each was seen to fail: 21 faults planted, one of them only after its test was mended. `tsan` finds nothing in them.
