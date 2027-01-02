@@ -76,6 +76,16 @@ Built by Claude Opus 5.6 on `step/speed3e`, on top of `main` at 1598077 (3b).
 - **Memory kept between steps** is done by our own `operator new`, not by a setting of the system's allocator, so that it can have a limit and be given back (`core/kept_blocks.hpp`). The limit is 64 bytes a cell, and nothing is kept at 1024² and below. Without one a 4096² step would be another 3 to 4 % shorter, for 19 % more memory instead of 10.
 - **The small loops:** the sum of rock and sediment. And, not in the plan but the same kind of work, the large arrays that were set to a first value on one core, before each step, are now set on all cores or, where nothing reads that value, not at all (`RawVector`, `core/field2d.hpp`). To be sure of the second, a build that fills them with NaN instead passed all of `ctest` and gave the same 2048² world.
 - **In the cloud** (4 cores; `lmcli`, both programs in turn, median of three): a 4096² step from 60 kyr 3.32 to 2.84 s with 10 % more memory at the peak, 2048² from 160 kyr 0.73 to 0.65 s with 19 %, 1024² no faster (0.17 s) with 3 %. The last was 27 % before the review, because of the lanes' room (65536 cells each then) and memory kept for nothing.
+- **On the laptop** (ef6b9bd against 1598077, in turn, medians of three; on mains, clock held at 2.35 GHz; stages without the fill). Targets met:
+
+  | Map, start | A step, ms | Peak memory, MiB |
+  |---|---|---|
+  | 4096², 60 kyr | 3181 to 2852 (-10 %) | 4024 to 4346 (+8 %) |
+  | 4096², 160 kyr | 3464 to 3116 (-10 %) | 3974 to 4466 (+12 %) |
+  | 2048², 160 kyr | 761 to 683 (-10 %) | 958 to 1124 (+17 %) |
+  | 1024², 160 kyr | 174 to 167 (-4 %) | 297 to 305 (+3 %) |
+
+  At 2048² the kept memory gives 32 ms of the 78 for all of the 17 %, so it stays on there. The landslides' own stage takes some 96 ms longer at 4096² and the setup some 140 less. Very likely that is the system clearing the landslides' arrays, which now happens where they are first written (not tested). All saved worlds were the same bit for bit.
 - **Same land:** `speed_compare.py bits` says "same" in all 18 cases, and so are the 2048² world after 36 steps with the sea falling and rising, three times over, and the 4096² world after three.
 - **New tests:** the fans in the sea against the same fans built one by one, with over 3000 sources, and with one fan that needs more than a lane's room; the numbers of lake groups against their definition; the fans of some 400 lakes against each lake alone; a lake's fan over a lane's room; the kept blocks; and that Pause gives the memory back. Each was seen to fail: 21 faults planted, one of them only after its test was mended. `tsan` finds nothing in the fans and lakes; the kept blocks aren't in sanitizer builds.
 - **Review** (the `reviewer`): no fault in the land. Kept memory outlived its run while a new map was made, and its limit could be the old world's: both mended. Two rules had no test that held them, the fixed room of the lanes and that a run lets go of what its steps don't ask for: both have one now, and the test of a delta's fan over a lane's room, which had never grown one in a lane, is mended. Five more faults planted, all seen.
