@@ -122,7 +122,7 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
     CompensatedSum rounding_m3;
     std::vector<Timing> step_timings;
     // From step to step.
-    const KeepBlocks keep(kept_bytes_per_cell * world.bedrock.size());
+    const KeepBlocks keep(most_kept_bytes(world.bedrock.size()));
     for (std::int64_t n = 0; n < steps; ++n) {
         KeepBlocks::next_step();
         commands.apply_due(world.forcing, world.time_s, dt_s);

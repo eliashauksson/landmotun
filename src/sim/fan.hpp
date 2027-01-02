@@ -183,7 +183,7 @@ struct FanSpace {
     // Of how many sources in turn the fans are grown before they are laid down.
     static constexpr std::size_t batch = 1024;
     // The most queued cells that one lane holds.
-    static constexpr std::size_t lane_cells = 65536;
+    static constexpr std::size_t lane_cells = 8192;
 
     // One per cell of the map, all 0 between fans. While fans are grown, bit l says that the
     // cell is queued by the fan of lane l, so lanes share bytes: they set them through

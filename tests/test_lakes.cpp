@@ -108,6 +108,17 @@ struct Pond {
     }
 };
 
+// The room of each list of the fans grown side by side, which no fan may enlarge.
+std::vector<std::size_t> lane_rooms(const lm::FanSpace& space) {
+    std::vector<std::size_t> rooms;
+    for (const lm::FanLists& lane : space.lanes) {
+        rooms.insert(rooms.end(), {lane.queued.capacity(), lane.covered.capacity(),
+                                   lane.floor.capacity(), lane.deposit.capacity(),
+                                   lane.events.capacity()});
+    }
+    return rooms;
+}
+
 constexpr double pond_level = 60.0;
 
 // A square lake of this depth, one cell from the map's edge on every side, that spills
@@ -821,7 +832,9 @@ TEST_CASE("a fan in a lake that needs more room than the others share is built t
             static_cast<std::ptrdiff_t>(lm::FanSpace::lane_cells));
     REQUIRE(fan.place(static_cast<std::uint32_t>(small), 200.0, totals));
 
+    const std::vector<std::size_t> rooms = lane_rooms(pond.space);
     pond.fill_up();
+    CHECK(lane_rooms(pond.space) == rooms);  // nothing is allocated during the stage
     double largest_gap = 0.0;
     for (std::size_t c = 0; c < expected.size(); ++c) {
         largest_gap = std::max(largest_gap,

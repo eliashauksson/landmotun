@@ -504,8 +504,8 @@ TEST_CASE("sim thread: a limited run keeps to its rate and can be stopped", "[se
 TEST_CASE("sim thread: memory is kept while playing and given back by a pause", "[session]") {
 #ifdef LM_HUGE_PAGES
     lm::Config config = check_config();
-    config.map.nx = 1024;  // arrays large enough to be kept
-    config.map.ny = 768;
+    config.map.nx = 1536;  // a map large enough for it
+    config.map.ny = 1024;
     SimThread sim;
     sim.set_max_steps_per_second(1e-300);  // one step, and then it waits for the next
     sim.adopt(lm::generate_world(config));
@@ -513,7 +513,7 @@ TEST_CASE("sim thread: memory is kept while playing and given back by a pause", 
     Seen seen;
     poll_until(sim, seen, [&] { return seen.status.steps == 1; });
     CHECK(lm::KeepBlocks::kept_bytes() > 0);
-    CHECK(lm::KeepBlocks::kept_bytes() <= lm::kept_bytes_per_cell * 1024 * 768);
+    CHECK(lm::KeepBlocks::kept_bytes() <= 64u * 1536 * 1024);
     sim.pause();
     poll_until(sim, seen, [&] {
         return seen.status.idle && lm::KeepBlocks::kept_bytes() == 0;
@@ -522,6 +522,45 @@ TEST_CASE("sim thread: memory is kept while playing and given back by a pause", 
     poll_until(sim, seen, [&] {
         return seen.status.idle && seen.status.steps == 2 && lm::KeepBlocks::kept_bytes() == 0;
     });
+#else
+    SKIP("this build keeps the system's operator new");
+#endif
+}
+
+TEST_CASE("sim thread: memory is not kept for a run that another map replaces", "[session]") {
+#ifdef LM_HUGE_PAGES
+    lm::Config small = check_config();
+    small.map.nx = 1536;
+    small.map.ny = 1024;
+    lm::Config large = check_config();
+    large.map.nx = 2048;
+    large.map.ny = 2048;
+    World next = lm::generate_world(small);
+    SimThread sim;
+    sim.adopt(lm::generate_world(large));
+    sim.play(lm::run_settings(large));
+    Seen seen;
+    poll_until(sim, seen, [&] { return seen.status.steps >= 1; });
+
+    // Another run at once, while the worker is busy: what is kept goes by its own size.
+    sim.adopt(std::move(next));
+    sim.play(lm::run_settings(small));
+    std::size_t most = 0;
+    poll_until(sim, seen, [&] {
+        const bool stepped = seen.status.steps >= 1;
+        most = std::max(most, stepped ? lm::KeepBlocks::kept_bytes() : 0);
+        return seen.status.steps >= 4;
+    });
+    CHECK(most > 0);
+    CHECK(most <= 64u * 1536 * 1024);
+
+    // A new map, which ends the run: given back before the map is made, not after.
+    sim.generate(large);
+    poll_until(sim, seen, [&] { return lm::KeepBlocks::kept_bytes() == 0; });
+    seen.take(sim);
+    CHECK(!seen.new_map);
+    wait_idle(sim, seen);
+    CHECK(seen.new_map);
 #else
     SKIP("this build keeps the system's operator new");
 #endif

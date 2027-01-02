@@ -177,6 +177,7 @@ void SimThread::work() {
             water_.reset();
             stale_ = false;
             last_picture_.reset();
+            keep_.reset();  // its limit is the old world's
         } else if (job_) {
             // Before a picture of the run it stops, so that it is not kept waiting.
             make_new_map(lock);
@@ -271,8 +272,10 @@ void SimThread::add_detail(Picture& picture) {
 void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
     const Job job = std::move(*job_);  // job_ stays set, so that the caller sees busy
     lock.unlock();
-    // Let go while the new map is made: its memory is freed if no picture holds
-    // it too. After a failure the next step computes it again.
+    // Let go while the new map is made: what was kept between steps, and the water, whose
+    // memory is freed if no picture holds it too. After a failure the next step computes it
+    // again.
+    keep_.reset();
     water_.reset();
     NewMap made;
     const auto failure = failure_of(job.name, [&] {
@@ -292,7 +295,7 @@ void SimThread::take_step(std::unique_lock<std::mutex>& lock) {
     if (single_steps_ > 0) {
         --single_steps_;
     } else if (!keep_) {
-        keep_.emplace(kept_bytes_per_cell * world_->bedrock.size());
+        keep_.emplace(most_kept_bytes(world_->bedrock.size()));
     }
     RunSettings settings;
     std::vector<Command> changes;

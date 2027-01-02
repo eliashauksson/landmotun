@@ -80,6 +80,17 @@ const auto no_land = [](int, int) { return false; };
 using Sources = std::vector<std::pair<std::uint32_t, double>>;
 
 // Fills the fans of the given (cell, volume in m) sources, in the sea of fill.
+// The room of each list of the fans grown side by side, which no fan may enlarge.
+std::vector<std::size_t> lane_rooms(const lm::FanSpace& space) {
+    std::vector<std::size_t> rooms;
+    for (const lm::FanLists& lane : space.lanes) {
+        rooms.insert(rooms.end(), {lane.queued.capacity(), lane.covered.capacity(),
+                                   lane.floor.capacity(), lane.deposit.capacity(),
+                                   lane.events.capacity()});
+    }
+    return rooms;
+}
+
 lm::DeltaFill pour(Sea& sea, const Sources& sources, const lm::DepressionFill& fill,
                    const lm::DeltaConfig& delta = test_delta,
                    const Field2D<double>* offsets = nullptr, bool sea_rises = false) {
@@ -90,7 +101,11 @@ lm::DeltaFill pour(Sea& sea, const Sources& sources, const lm::DepressionFill& f
         mouths.cells.push_back(cell);
         mouths.volume_m.push_back(volume);
     }
-    return lm::fill_deltas(mouths, fill, all_outlet, delta, sea.bedrock, sea.sediment, offsets);
+    const std::vector<std::size_t> rooms = lane_rooms(mouths.space);
+    const lm::DeltaFill result =
+        lm::fill_deltas(mouths, fill, all_outlet, delta, sea.bedrock, sea.sediment, offsets);
+    CHECK(lane_rooms(mouths.space) == rooms);  // nothing is allocated during the stage
+    return result;
 }
 
 // The same, in the sea of the ground as it is.
@@ -741,8 +756,9 @@ TEST_CASE("fans grown side by side are the fans built one after another", "[sim]
 TEST_CASE("a fan that needs more room than the others share is grown in its turn",
           "[sim][delta]") {
     constexpr int cells = 320;
-    const Sea sea(cells, 100.0, 5.0, no_land);
-    // The largest covers over 65536 cells; of the two others one stands on it.
+    // An island, as without any land there is no mouth and no room for one.
+    const Sea sea(cells, 100.0, 5.0, [](int i, int j) { return i == 300 && j == 300; });
+    // The largest covers over 8192 cells; of the two others one stands on it.
     const Sources sources{{sea.index(20, 20), 300.0},
                           {sea.index(160, 160), 1.2e6},
                           {sea.index(170, 160), 400.0}};

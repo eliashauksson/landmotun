@@ -8,6 +8,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/kept_blocks.hpp"
+#include "io/config.hpp"
+#include "session/sim_thread.hpp"
+#include "sim/commands.hpp"
+#include "sim/evolution.hpp"
+#include "sim/world.hpp"
 
 namespace {
 
@@ -21,7 +26,9 @@ std::uintptr_t freed_block(std::size_t size) {
     return at;
 }
 
-[[maybe_unused]] std::uintptr_t place_of(const void* block) { return reinterpret_cast<std::uintptr_t>(block); }
+[[maybe_unused]] std::uintptr_t place_of(const void* block) {
+    return reinterpret_cast<std::uintptr_t>(block);
+}
 
 }  // namespace
 
@@ -83,6 +90,22 @@ TEST_CASE("a kept block goes after a step that doesn't ask for it", "[core]") {
 #endif
 }
 
+TEST_CASE("a run lets go of what its steps don't ask for", "[core]") {
+#ifdef LM_HUGE_PAGES
+    const lm::KeepBlocks keep(1024 * mib);  // outlives the run
+    freed_block(64 * mib);
+    REQUIRE(lm::KeepBlocks::kept_bytes() >= 64 * mib);
+    const lm::Config config = lm::load_config(LM_SOURCE_DIR "/configs/check-64.toml");
+    lm::World world = lm::generate_world(config);  // its own arrays are too small to be kept
+    lm::CommandQueue commands;
+    const lm::RunSettings settings = lm::run_settings(config);
+    lm::run(world, commands, settings.boundary, settings.processes, settings.dt_s, 3);
+    CHECK(lm::KeepBlocks::kept_bytes() == 0);
+#else
+    SKIP("this build keeps the system's operator new");
+#endif
+}
+
 TEST_CASE("no more is kept than the keeper allows", "[core]") {
 #ifdef LM_HUGE_PAGES
     std::optional<lm::KeepBlocks> larger(std::in_place, 200 * mib);
@@ -106,6 +129,14 @@ TEST_CASE("no more is kept than the keeper allows", "[core]") {
 #else
     SKIP("this build keeps the system's operator new");
 #endif
+}
+
+TEST_CASE("a run keeps nothing on a small map", "[core]") {
+    CHECK(lm::most_kept_bytes(1024 * 1024) == 0);
+    CHECK(lm::most_kept_bytes(2048 * 2048) == 256 * mib);
+    const lm::KeepBlocks keep(lm::most_kept_bytes(1024 * 768));
+    freed_block(64 * mib);
+    CHECK(lm::KeepBlocks::kept_bytes() == 0);
 }
 
 TEST_CASE("blocks are kept only while somebody asks for it", "[core]") {

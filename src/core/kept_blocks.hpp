@@ -12,7 +12,7 @@
 //
 // What is kept is bounded twice. next_step frees every block that the step before did not ask
 // for. And a block that would bring the whole above the keeper's limit is freed as ever. For a
-// run the limit is kept_bytes_per_cell: at 4096 x 4096 a step then needs 10 % more memory at
+// run the limit is most_kept_bytes: at 4096 x 4096 a step then needs 10 % more memory at
 // its peak, without a limit 19 % for a step that is 3 to 4 % shorter (lmcli, speed step 3e).
 
 #include <atomic>
@@ -20,8 +20,12 @@
 
 namespace lm {
 
-// Eight arrays of doubles on the map's grid.
-inline constexpr std::size_t kept_bytes_per_cell = 64;
+// The limit for a run on a map of so many cells: eight arrays of doubles on its grid. None at
+// 1024 x 1024 and below, whose arrays the system's allocator mostly holds back by itself: there
+// keeping them saved no time that could be measured, for 9 % more memory.
+constexpr std::size_t most_kept_bytes(std::size_t cells) {
+    return cells > std::size_t{1024} * 1024 ? 64 * cells : 0;
+}
 
 class KeepBlocks {
 public:
