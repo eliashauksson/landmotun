@@ -100,12 +100,19 @@ TEST_CASE("the memory of kept blocks goes back to the system", "[core]") {
     };
     std::optional<lm::KeepBlocks> keep(std::in_place, 1024 * mib);
     const std::size_t before = resident();
+    // And small ones, which the allocator itself holds on to, as one after them is in use.
+    std::vector<std::vector<char>> small(2000);
+    for (std::vector<char>& some : small) {
+        some.assign(50'000, 'x');
+    }
+    const std::vector<char> in_use(50'000, 'x');
     void* const block = ::operator new(256 * mib);
     std::memset(block, 1, 256 * mib);
     ::operator delete(block);
-    REQUIRE(resident() >= before + 250 * mib);  // kept
+    small.clear();
+    REQUIRE(resident() >= before + 340 * mib);  // of 351
     keep.reset();
-    CHECK(resident() <= before + 6 * mib);
+    CHECK(resident() <= before + 10 * mib);
 #else
     SKIP("this build keeps the system's operator new");
 #endif

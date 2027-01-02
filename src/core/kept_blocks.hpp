@@ -31,7 +31,8 @@ class KeepBlocks {
 public:
     // Of several that live at once the largest limit holds, until the last of them goes.
     explicit KeepBlocks(std::size_t most_bytes);
-    // The last one to go frees all that is kept.
+    // The last one to go frees all that is kept, and asks the allocator to give back what it
+    // holds of smaller blocks.
     ~KeepBlocks();
     KeepBlocks(const KeepBlocks&) = delete;
     KeepBlocks& operator=(const KeepBlocks&) = delete;

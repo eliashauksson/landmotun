@@ -5,6 +5,10 @@
 #include <cstdlib>
 #include <mutex>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 namespace lm {
 
 namespace {
@@ -65,8 +69,11 @@ KeepBlocks::~KeepBlocks() {
         last = --detail::keepers == 0;
         most_bytes = last ? 0 : most_bytes;
     }
-    if (last) {
-        detail::free_kept_blocks();
+    if (last && detail::free_kept_blocks()) {
+#ifdef __GLIBC__
+        // The smaller blocks of the steps were freed too, but glibc holds on to them.
+        malloc_trim(0);
+#endif
     }
 }
 
