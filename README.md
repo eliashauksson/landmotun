@@ -487,7 +487,7 @@ App measurements at 4096² (evolved world, including picture intervals and frame
 
 Allow for these costs when comparing settings. The app keeps several copies of a world.
 
-- Uplift and rock layers each add 8 bytes per cell to every world copy and snapshot. Their colours each take 4 bytes per cell on the GPU. Each playback picture uploads the uplift map again and recalculates surface hardness.
+- Uplift and rock layers each add 8 bytes per cell to every world copy and snapshot. Their colours each take 4 bytes per cell on the GPU. Each playback picture recalculates surface hardness.
 - Landslides need another 8 bytes per cell during a step. At 4096², `lmcli` took about 10 % longer and peaked about 0.7 GiB higher with slides. Their effect on app memory hasn't been measured.
 - Deposition needs another 8 bytes per cell during erosion. Starting from a 200 000-year-old 4096² world, the [S53 run](docs/studies/s53-load.md) with both deposition coefficients set to 1 took about 11 % longer per step and `lmcli` peaked at 3.4 GiB instead of 3.2 GiB.
 - At 4096² the [S55 gravel comparison](docs/studies/s55-gravel.md) added about 15 % per step and the [S56 floor comparison](docs/studies/s56-floors.md) about 12 %, measured separately on mains with the processor at half its clock speed. The gravel timing started from a world aged 200 000 years and the floor timing from one aged 48 000 years with floors already present. Floors add 16 bytes per cell to the world and snapshots after stepping (268 MB at 4096²). `generate` snapshots omit both floor fields. `lmcli run` then peaked near 3.6 GiB.
@@ -500,15 +500,14 @@ On Linux both programs request transparent huge pages for large arrays. At 4096�
 
 ### Drawing and playback speed
 
-**Moving the camera.** Detail takes 147 MB of graphics memory. After a jump the ground appears coarse first and the last tiles arrive after one to two seconds in low views close to the ground, sooner from above. Close to the ground, frames that build detail take about 20 ms. Turning up to 1 degree per frame keeps full detail. Faster turns and zooms temporarily reduce detail on newly visible ground and some adjacent patches. At 2 degrees per frame this affects about a fifth of patches by one or two levels on average.
+**Moving the camera.** Detail takes 147 MB of graphics memory, twice that during a run. After a jump the ground appears coarse first and the last tiles arrive after one to two seconds in low views close to the ground, sooner from above. Close to the ground, frames that build detail take about 20 ms. Turning up to 1 degree per frame keeps full detail. Faster turns and zooms temporarily reduce detail on newly visible ground and some adjacent patches. At 2 degrees per frame this affects about a fifth of patches by one or two levels on average.
 
-**Playing close to the ground.** The app rebuilds detail for every new simulation picture. This slows the run, reduces picture frequency and stalls the window longer per picture. If you move during that work, new areas initially look coarser. At a distance detail had no measurable cost. For maximum speed switch it off.
+**Playing close to the ground.** The app rebuilds detail for every new simulation picture. This slows the run and reduces picture frequency. If you move during that work, new areas initially look coarser. At a distance detail had no measurable cost. For maximum speed switch it off.
 
 | Intel Iris Xe laptop on mains, low camera | Detail on | Cells only |
 |---|---|---|
 | 512² steps per second | 7 | 12 |
 | 512² pictures per second | 1.2 | 12 |
-| 512² window stall per picture | 0.15 s | 0.02 s |
 | 4096² interval between pictures | about 12 s | about 12 s |
 
 512² predates S57. Both ~12 s figures predate speed step 3a. Same laptop, 4096² moving sea: ~160 years/s displayed implies ~6.2 s/step (not timed), including recalculating water flow for each picture.

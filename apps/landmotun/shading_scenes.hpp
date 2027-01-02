@@ -48,6 +48,7 @@
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+#include "detail/map_texels.hpp"
 #include "detail/source.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
@@ -143,6 +144,9 @@ inline constexpr double scene_discharge_per_m2 = 1e-6;
 
 // What the finer ground of a scene with a world is made from. Points into the scene.
 lm::DetailSource detail_of(const Scene& scene);
+
+// What the renderer gets of the scene's map.
+lm::MapTexels texels_of(const Scene& scene);
 
 // The scene this many metres higher: ground, rock, sea, where the colours start, and cameras.
 Scene moved_by(Scene scene, double metres);

@@ -102,7 +102,9 @@ Smoke::Verdict Smoke::check_play() {
     if (!state.run.status.playing || shown_steps() < 3) {
         return wait("3 steps shown while playing (" + std::to_string(shown_steps()) + " so far)");
     }
-    return pass(std::to_string(shown_steps()) + " steps shown");
+    return f_->map.has_spare_textures()
+               ? pass(std::to_string(shown_steps()) + " steps shown")
+               : fail("the textures of the last picture are not kept for the next");
 }
 
 Smoke::Verdict Smoke::check_pause() {
@@ -113,7 +115,9 @@ Smoke::Verdict Smoke::check_pause() {
     if (!settled()) {
         return wait("the run to stop");
     }
-    return pass("stopped at step " + std::to_string(shown_steps()));
+    return f_->map.has_spare_textures()
+               ? fail("the textures kept for the next picture are not given back")
+               : pass("stopped at step " + std::to_string(shown_steps()));
 }
 
 Smoke::Verdict Smoke::check_step() {
@@ -131,6 +135,48 @@ Smoke::Verdict Smoke::check_step() {
     }
     return pass("step " + std::to_string(baseline_steps_) + ", " +
                 num(state.map.world.time_s / lm::seconds_per_year) + " yr");
+}
+
+// Until the last part is there, the old map is on screen and the state's, and the app says that
+// the step is not finished.
+Smoke::Verdict Smoke::check_picture_in_parts() {
+    ControlsState& state = controls();
+    const auto begin_step = [&](std::size_t share) {
+        state.run.frame_share = share;
+        time_before_s_ = state.map.world.time_s;
+        frames_arriving_ = 0;
+        one_more_step();
+    };
+    if (phase_ == 0) {
+        begin_step(small_share);
+        phase_ = 1;
+    }
+    if (state.run.arriving) {
+        ++frames_arriving_;
+        if (state.map.world.time_s != time_before_s_ || state.run.status.idle) {
+            return fail("the picture counted as shown before all of it was there");
+        }
+        return wait("the picture's other parts");
+    }
+    if (!step_done()) {
+        return wait("one more step");
+    }
+    if (!(state.map.world.time_s > time_before_s_)) {
+        return fail("the step did not advance the time");
+    }
+    if (phase_ == 1) {
+        if (frames_arriving_ < 3) {
+            return fail("it came within " + std::to_string(frames_arriving_ + 1) + " frames");
+        }
+        frames_in_parts_ = frames_arriving_;
+        begin_step(bytes_per_frame);
+        return go_on(2, "a step whose picture one frame can send");
+    }
+    state.run.frame_share = small_share;  // for the checks to come
+    if (frames_arriving_ != 0) {
+        return fail("a small map waited for a second frame");
+    }
+    return pass("in " + std::to_string(frames_in_parts_ + 1) + " frames, then in one");
 }
 
 Smoke::Verdict Smoke::check_save() {
@@ -164,12 +210,16 @@ Smoke::Verdict Smoke::check_load() {
             return fail("the extra step left the world as saved, so Load proves nothing");
         }
         state.snapshot_path = world_path("world").string();
+        frames_map_arriving_ = 0;
         load_action(state);
         click_control("worlds/don't save");
         return go_on(2, "the answer to the question");
     }
     if (state.run.status.busy || lm::world_difference(saved_world_, state.map.world)) {
         return wait("the saved world back, bit for bit");
+    }
+    if (frames_map_arriving_ < 3) {  // in which advance() sees whether the app is busy
+        return fail("the map came within " + std::to_string(frames_map_arriving_ + 1) + " frames");
     }
     return pass("equal to what was saved, at " +
                 num(state.map.world.time_s / lm::seconds_per_year) + " yr");

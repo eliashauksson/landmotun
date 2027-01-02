@@ -39,6 +39,10 @@
 // the clock and not by steps, so that a run held to few steps a second is not short of
 // pictures too.
 //
+// TEXELS. A picture and a new map bring what the renderer draws of them (texels_of), so that the
+// caller's thread has only to send it. A picture's leave out the uplift map: it is that of the
+// adopted world, which the caller shows, and no step changes it.
+//
 // NEW MAPS. generate and load stop the run and build a map on the worker. The
 // worker does not step that map's world until the caller hands it back with
 // adopt, which it does only once the map is on screen. So the world being
@@ -65,7 +69,9 @@
 
 #include "core/config.hpp"
 #include "core/kept_blocks.hpp"
+#include "detail/map_texels.hpp"
 #include "detail/tile_cache.hpp"
+#include "detail/tile_texels.hpp"
 #include "session/map_data.hpp"
 #include "sim/commands.hpp"
 #include "sim/world.hpp"
@@ -93,16 +99,19 @@ struct WantedDetail {
 // The finer ground of a picture's map, for TerrainRenderer::adopt.
 struct PictureDetail {
     TileCache cache;
-    std::vector<DetailFrame::Made> tiles;
+    std::size_t tiles = 0;
+    TileTexels texels;  // of the tiles
 };
 
 struct Picture {
     MapData map;
+    MapTexels texels;  // of the map
     std::optional<PictureDetail> detail;  // if it was wanted
     std::int64_t steps = 0;  // steps of this world since it was adopted
     double step_s = 0.0;     // wall-clock time of the last step
     double copy_s = 0.0;     // of copying the world
     double water_s = 0.0;    // of computing the copy's water
+    double texels_s = 0.0;   // of making the texels
     double detail_s = 0.0;   // of choosing and making its tiles
     // From the end of making the picture before this one to the start of this one; 0 for
     // the first of a world.
@@ -111,6 +120,7 @@ struct Picture {
 
 struct NewMap {
     MapData map;
+    MapTexels texels;  // of the map
     World world;  // a copy of map.world, to hand back with adopt
     std::optional<Config> settings;  // after load: what the app should show
     std::optional<std::filesystem::path> path;  // after load: the file

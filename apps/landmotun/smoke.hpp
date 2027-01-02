@@ -54,6 +54,8 @@ struct SmokeFrame {
     FrameSize size;
 };
 
+// So little that the script's small maps come over some five frames, as large ones do.
+inline constexpr std::size_t small_share = 100'000;
 // More notches than any zoom range has: 1.1 to this power is above 10^8.
 inline constexpr float wheel_to_limit = 200.0f;
 inline constexpr float short_drag_px = 5.0f;  // just a drag (drag_starts_px)
@@ -113,6 +115,8 @@ private:
 
     ControlsState& controls() const { return f_->controls; }
     ViewState& views() const { return f_->views; }
+    // Every step that the worker has made is on screen.
+    bool caught_up() const;
     // The run has stopped and its last picture is on screen.
     bool settled() const;
     std::int64_t shown_steps() const;
@@ -322,6 +326,7 @@ private:
     Verdict check_play();
     Verdict check_pause();
     Verdict check_step();
+    Verdict check_picture_in_parts();
     Verdict check_save();
     Verdict check_load();
     Verdict check_picked_file();
@@ -473,16 +478,21 @@ private:
     std::size_t counted_files_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;
+    bool between_shown_ = false;  // a value that the run had only for a while
     lm::MapPreview kept_preview_;
     float button_width_ = 0.0f;
     std::int64_t baseline_steps_ = 0;  // the steps shown where a check began to count
     int detail_frames_ = 0;  // waited for the finest level
     std::uint64_t detail_generation_ = 0;
     int detail_pictures_ = 0;
+    int changes_on_the_way_ = 0;  // of what is drawn, while a picture's tiles came
     lm::GroundColour previous_ground_ = lm::GroundColour::natural;  // to put back
     bool previous_rivers_ = true;
     std::vector<std::string> screenshots_;  // the files' bytes
     double time_before_s_ = 0.0;
+    int frames_arriving_ = 0;  // in which the picture was not yet complete
+    int frames_in_parts_ = 0;
+    int frames_map_arriving_ = 0;  // of new maps, since the check of Load set it back
     lm::World saved_world_;
     lm::View2D start_flat_;
     lm::View2D shadow_flat_;

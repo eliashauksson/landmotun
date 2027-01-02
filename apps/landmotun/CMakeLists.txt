@@ -15,7 +15,7 @@ add_executable(landmotun
     replace_world.cpp replace_world.hpp
     run_controls.cpp run_controls.hpp run_times.cpp run_times.hpp
     model_check.cpp model_check.hpp
-    scene_parts.cpp scene_parts.hpp shading_check.cpp shading_check.hpp
+    scene_parts.cpp scene_parts.hpp sending_check.cpp sending_check.hpp shading_check.cpp shading_check.hpp
     shading_fine_scenes.cpp
     shading_reference.cpp shading_reference.hpp
     shading_scenes.cpp shading_scenes.hpp

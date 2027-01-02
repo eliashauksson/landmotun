@@ -19,8 +19,7 @@
 // Test "threads do not change results" (tests/test_parallel.cpp) holds the
 // users in lm_sim to this, "threads do not change the preview"
 // (tests/test_map_preview.cpp) and "threads do not change a world's picture"
-// (tests/test_world_files.cpp) those in lm_session. Nothing tests the one in
-// lm_render (the texel arrays of MapRenderer::upload).
+// (tests/test_world_files.cpp) those in lm_session.
 //
 // The calling thread runs chunks itself, and waits only for chunks that other
 // threads are already running. So a chunk may itself call these functions, and
@@ -59,5 +58,17 @@ void parallel_invoke(const std::function<void()>& first, const std::function<voi
 // included, for tests. It starts as the number the machine reports, at least 1;
 // 0 sets that again. Not while any work is running.
 void set_thread_count(unsigned count);
+
+// GIVING WAY. A step keeps every core busy, so a window's thread that has something to do now
+// and then waits some 15 ms for one, which is a frame. A thread that gives way lets
+// those that don't go first, and loses nothing while there are none. Only on Linux; elsewhere
+// these do nothing. No result depends on it.
+//
+inline constexpr int giving_way_nice = 10;
+// For the thread that calls it, until it ends: there is no way back.
+void give_way();
+// For the pool's own threads, that is all but the callers. Before this, and with false, they
+// have the priority of the thread whose work starts them. Not while any work is running.
+void set_pool_gives_way(bool gives_way);
 
 }  // namespace lm

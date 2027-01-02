@@ -1,5 +1,6 @@
 #include "smoke.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -157,12 +158,23 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (verdict.kind != Verdict::Kind::passed) {
                 return verdict;
             }
+            // The tiles of this view are far more than a small map: some 25 frames for them.
+            controls().run.frame_share = 50 * lm::TileTexels::row_bytes;
             start_run(controls());
             detail_pictures_ = 0;
+            changes_on_the_way_ = 0;
             return go_on(2, "the run's pictures");
         }
         case 2:
             if (!new_picture) {
+                // Off while the tiles of one picture come over and on again with the next. The
+                // map's colours are ready by then, and show() refuses old ones.
+                if (const auto& arriving = controls().run.arriving;
+                    arriving && arriving->map_sent && arriving->tiles > 0 &&
+                    changes_on_the_way_ < std::min(detail_pictures_, 2)) {
+                    f_->map.set_show_rivers(!f_->map.show_rivers());
+                    ++changes_on_the_way_;
+                }
                 return wait(picture);
             }
             // The first one may have been begun before this view was wanted.
@@ -177,6 +189,9 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (++detail_pictures_ <= 3) {
                 return wait(picture);
             }
+            if (changes_on_the_way_ != 2) {
+                return fail("no picture's tiles took long enough to change the rivers meanwhile");
+            }
             switch_detail(views(), controls(), false);
             detail_pictures_ = 0;
             return go_on(3, "a picture without tiles");
@@ -185,6 +200,7 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (!settled()) {
                 return wait("the run to stop");
             }
+            controls().run.frame_share = small_share;
             return go_on(5, "detail to return");
         default:
             return wait_for_finest();

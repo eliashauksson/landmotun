@@ -41,6 +41,7 @@ Smoke::Smoke(const fs::path& folder, ControlsState& controls) : folder_(folder) 
     controls.export_dir = (folder_ / "export").string();
     controls.screenshot_dir = (folder_ / "screenshots").string();
     controls.run.pace_yr_per_s = 0.0;
+    controls.run.frame_share = small_share;
 }
 
 const std::vector<Smoke::Entry>& Smoke::entries() {
@@ -49,6 +50,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"play", &Smoke::check_play},
         {"pause", &Smoke::check_pause},
         {"step", &Smoke::check_step},
+        {"a picture comes in parts, or in one", &Smoke::check_picture_in_parts},
         {"save", &Smoke::check_save},
         {"load", &Smoke::check_load},
         {"a file from the dialog is loaded", &Smoke::check_picked_file},
@@ -206,6 +208,17 @@ Smoke::Verdict Smoke::advance() {
     if (state.status_is_error && !expects_error_) {
         return fail("the app reported an error: " + state.status);
     }
+    // What is on screen is not the latest, and a run must not go on from a world that is about
+    // to be replaced.
+    if (state.run.arriving) {
+        if (state.run.status.idle) {
+            return fail("the app counted as idle while a picture or a map arrived");
+        }
+        if (state.run.arriving->new_map && !state.run.status.busy) {
+            return fail("the app was not busy while a new map arrived");
+        }
+        frames_map_arriving_ += state.run.arriving->new_map ? 1 : 0;
+    }
     if (awaiting_) {
         const Seen seen = std::move(awaiting_);
         awaiting_ = nullptr;
@@ -236,10 +249,14 @@ std::int64_t Smoke::shown_steps() const {
     return ::shown_steps(f_->controls.run);
 }
 
+bool Smoke::caught_up() const {
+    const RunState& run = f_->controls.run;
+    return !run.arriving && run.last && shown_steps() == run.status.steps;
+}
+
 bool Smoke::settled() const {
     const lm::SimStatus& status = f_->controls.run.status;
-    return status.idle && !status.playing && f_->controls.run.last &&
-           shown_steps() == status.steps;
+    return status.idle && !status.playing && caught_up();
 }
 
 ImVec2 Smoke::map_point() const {

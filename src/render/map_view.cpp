@@ -6,24 +6,26 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
+#include <limits>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 
-#include "core/parallel.hpp"
-#include "core/view3d.hpp"
 #include "render/gl_context.hpp"
-#include "sim/geology.hpp"
 #include "sim/hillshade.hpp"
 
 namespace lm {
 namespace {
 
-void require_fits(const Field2D<double>& z, GLenum limit_name, const char* what) {
+void require_fits(const MapExtent& map) {
     GLint limit = 0;
-    glGetIntegerv(limit_name, &limit);
-    if (z.nx() > limit || z.ny() > limit) {
-        throw std::runtime_error("a " + std::to_string(z.nx()) + " x " + std::to_string(z.ny()) +
-                                 " map is too large: " + what + " is limited to " +
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
+    if (map.nx > limit || map.ny > limit) {
+        throw std::runtime_error("a " + std::to_string(map.nx) + " x " + std::to_string(map.ny) +
+                                 " map is too large: a texture is limited to " +
                                  std::to_string(limit) + " per side on this GPU");
     }
 }
@@ -39,129 +41,50 @@ bool can_draw_into(int nx, int ny) {
     return nx <= std::min(width, viewport[0]) && ny <= std::min(height, viewport[1]);
 }
 
-// Sets texels[k] = value(k) for every texel of a vector or span, on any threads
-// (core/parallel.hpp).
-template <typename Texels, typename Value>
-void set_texels(Texels&& texels, Value value) {
-    parallel_for(texels.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
-        for (std::size_t k = begin; k < end; ++k) {
-            texels[k] = value(k);
-        }
-    });
+// An array of a map's texels and the texture that it goes to.
+struct SentArray {
+    GLuint* texture = nullptr;  // 0 until it is made, and if it cannot be made
+    std::function<GLuint()> take_spare;  // one of the same size and format, or 0
+    std::vector<const GLuint*> needs;  // without one of these it is left out
+    int nx = 0;
+    int ny = 0;
+    GLenum internal_format = 0;
+    GLenum format = 0;
+    GLenum type = 0;
+    std::size_t texel_bytes = 0;
+    const std::byte* texels = nullptr;
+    std::function<void()> free_texels;
+};
+
+// How many of the rows that are left go into so many bytes: at least one.
+int rows_within(std::size_t bytes, std::size_t row_bytes, int rows_left) {
+    return static_cast<int>(
+        std::clamp<std::size_t>(bytes / row_bytes, 1, static_cast<std::size_t>(rows_left)));
 }
 
-float finite_float(double v) {
-    const float texel = static_cast<float>(v);
-    if (!std::isfinite(texel)) {
-        throw std::invalid_argument("MapRenderer: value is not finite as a float");
+// Makes the array's texture, still without its texels, or takes a spare one. Whether it could
+// is for glGetError.
+void make_texture(const SentArray& array) {
+    if ((*array.texture = array.take_spare()) != 0) {
+        return;
     }
-    return texel;
-}
-
-// The field as floats for the GPU, row j = 0 (south) first.
-std::vector<float> float_texels(const Field2D<double>& field) {
-    const auto values = field.values();
-    std::vector<float> texels(field.size());
-    set_texels(texels, [&](std::size_t k) { return finite_float(values[k]); });
-    return texels;
-}
-
-// 1 on hard rock (a k factor below 1), else 0: decided on the doubles, since a
-// factor just below 1 rounds to 1 as a float.
-std::vector<float> hardness_texels(const Field2D<double>& k_factor) {
-    const auto values = k_factor.values();
-    std::vector<float> texels(k_factor.size());
-    set_texels(texels, [&](std::size_t k) { return is_hard_rock(values[k]) ? 1.0f : 0.0f; });
-    return texels;
-}
-
-// Each cell's water value (core/view3d.hpp, drawn_water, SHALLOW LAKES), as floats. A
-// lake is never so shallow that its depth rounds to 0 as a float: a depth is a
-// difference of two heights, far above the smallest float.
-std::vector<float> water_texels(const DepressionFill& fill) {
-    const auto depth = fill.lake_depth.values();
-    const auto sea = fill.sea.values();
-    std::vector<float> texels(fill.lake_depth.size());
-    set_texels(texels, [&](std::size_t k) {
-        return finite_float(drawn_water(depth[k], sea[k] != 0));
-    });
-    return texels;
-}
-
-// Each cell's link byte (core/river_lines.hpp, RIVERS).
-Field2D<std::uint8_t> link_bytes(const DepressionFill& fill,
-                                 const Field2D<std::uint32_t>& receiver) {
-    const auto depth = fill.lake_depth.values();
-    const auto sea = fill.sea.values();
-    const auto to = receiver.values();
-    const auto width = static_cast<std::size_t>(receiver.nx());
-    const auto water = [&](std::size_t k) { return drawn_water(depth[k], sea[k] != 0); };
-    Field2D<std::uint8_t> links(receiver.nx(), receiver.ny(), receiver.dx());
-    set_texels(links.values(), [&](std::size_t k) {
-        const std::size_t r = to[k];
-        if (r >= to.size()) {
-            throw std::invalid_argument("MapRenderer: a receiver is outside the grid");
-        }
-        return river_link_byte(
-            static_cast<int>(r % width) - static_cast<int>(k % width),
-            static_cast<int>(r / width) - static_cast<int>(k / width), water(k), water(r));
-    });
-    return links;
-}
-
-// Each cell's share of the gravel tint in 255ths, 0 everywhere without a field.
-std::vector<std::uint8_t> gravel_texels(const Field2D<double>& gravel, std::size_t cells) {
-    std::vector<std::uint8_t> texels(cells);
-    if (!gravel.empty()) {
-        const auto values = gravel.values();
-        set_texels(texels, [&](std::size_t k) {
-            return static_cast<std::uint8_t>(
-                std::lround(255.0f * std::clamp(finite_float(values[k]), 0.0f, 1.0f)));
-        });
-    }
-    return texels;
-}
-
-// A texture of the given internal format whose texel (i, j) is cell (i, j), or 0
-// if it cannot be made, with the GL error in error. Call with the GL error flags
-// clear.
-GLuint make_cell_texture(int nx, int ny, GLenum internal_format, GLenum format, GLenum type,
-                         const void* texels, GLenum& error) {
-    GLuint texture = 0;
-    glCreateTextures(GL_TEXTURE_2D, 1, &texture);
+    glCreateTextures(GL_TEXTURE_2D, 1, array.texture);
     // One level only. The default minifying filter wants mipmaps, and a
     // texture without them would read as zero, so set both filters (an integer
     // texture needs them nearest).
-    glTextureStorage2D(texture, 1, internal_format, nx, ny);
-    glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    // Rows are packed tightly. Field2D's row j = 0 (south) becomes texture
-    // row 0, so texelFetch(ivec2(i, j)) reads cell (i, j).
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTextureStorage2D(*array.texture, 1, array.internal_format, array.nx, array.ny);
+    glTextureParameteri(*array.texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTextureParameteri(*array.texture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+}
+
+// Copies rows of the array. Row j = 0 (south) of a Field2D becomes texture row 0, so
+// texelFetch(ivec2(i, j)) reads cell (i, j).
+void send_rows(const SentArray& array, int first, int count) {
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);  // rows are packed tightly
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glTextureSubImage2D(texture, 0, 0, 0, nx, ny, format, type, texels);
-    error = glGetError();
-    if (error != GL_NO_ERROR) {
-        glDeleteTextures(1, &texture);
-        clear_gl_errors();
-        return 0;
-    }
-    return texture;
-}
-
-GLuint make_float_texture(int nx, int ny, const std::vector<float>& texels, GLenum& error) {
-    return make_cell_texture(nx, ny, GL_R32F, GL_RED, GL_FLOAT, texels.data(), error);
-}
-
-GLuint make_link_texture(const Field2D<std::uint8_t>& links, GLenum& error) {
-    return make_cell_texture(links.nx(), links.ny(), GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE,
-                             links.values().data(), error);
-}
-
-// A texel a block (core/river_lines.hpp, NEARBY).
-GLuint make_nearby_texture(const Field2D<float>& areas, GLenum& error) {
-    return make_cell_texture(areas.nx(), areas.ny(), GL_R32F, GL_RED, GL_FLOAT,
-                             areas.values().data(), error);
+    const std::size_t row_bytes = static_cast<std::size_t>(array.nx) * array.texel_bytes;
+    glTextureSubImage2D(*array.texture, 0, 0, first, array.nx, count, array.format, array.type,
+                        array.texels + static_cast<std::size_t>(first) * row_bytes);
 }
 
 // Levels in a full mip chain: each halves the size, down to 1 x 1.
@@ -171,6 +94,17 @@ GLsizei mip_levels(int nx, int ny) {
         ++levels;
     }
     return levels;
+}
+
+// Whether no GL call has failed since the flags were cleared, and nothing else has (ok). If
+// not, deletes the texture and clears the flags.
+bool keep_without_error(GLuint texture, bool ok = true) {
+    if (ok && glGetError() == GL_NO_ERROR) {
+        return true;
+    }
+    glDeleteTextures(1, &texture);
+    clear_gl_errors();
+    return false;
 }
 
 }  // namespace
@@ -204,157 +138,258 @@ MapRenderer::MapRenderer(const std::filesystem::path& shader_dir)
     set_colour_scales(program_.id());
 }
 
+void MapRenderer::delete_textures(Source& source) {
+    for (GLuint* texture :
+         {&source.elevation, &source.colour, &source.water, &source.area, &source.flow,
+          &source.nearby, &source.uplift, &source.sediment, &source.hardness, &source.gravel}) {
+        glDeleteTextures(1, texture);  // zero is ignored
+        *texture = 0;
+    }
+}
+
+// A map on its way to the GPU. Its textures are its own until show().
+struct MapRenderer::Sending {
+    MapTexels texels;
+    Source map;
+    std::vector<SentArray> arrays;  // they point into texels and map
+    std::size_t array = 0;          // the one being sent
+    int rows = 0;                   // of it that are sent, or of the coloured copy that are drawn
+    // What the coloured copy is being made with. Unset before it is begun.
+    std::optional<Layers> coloured;
+    double coloured_threshold_m2 = 0.0;
+    bool ready = false;
+    MapRenderer& renderer;
+
+    Sending(MapTexels&& sent, MapRenderer& owner) : texels(std::move(sent)), renderer(owner) {}
+    ~Sending() { delete_textures(map); }
+    Sending(const Sending&) = delete;
+    Sending& operator=(const Sending&) = delete;
+
+    // Adds the array of these texels, unless there are none.
+    template <typename Texel>
+    void add(std::vector<Texel>& values, GLuint Source::*kind, std::vector<const GLuint*> needs,
+             GLenum internal_format) {
+        // Assigned from a new one, which frees the memory.
+        add(std::span<const Texel>(values), map.extent.nx, map.extent.ny, kind,
+            std::move(needs), internal_format, GL_RED,
+            [&values] { values = std::vector<Texel>(); });
+    }
+    template <typename Texel>
+    void add(Field2D<Texel>& values, GLuint Source::*kind, std::vector<const GLuint*> needs,
+             GLenum internal_format, GLenum format) {
+        add(std::span<const Texel>(values.values()), values.nx(), values.ny(), kind,
+            std::move(needs), internal_format, format, [&values] { values = Field2D<Texel>(); });
+    }
+
+private:
+    template <typename Texel>
+    void add(std::span<const Texel> values, int nx, int ny, GLuint Source::*kind,
+             std::vector<const GLuint*> needs, GLenum internal_format, GLenum format,
+             std::function<void()> free_texels) {
+        if (values.empty()) {
+            return;
+        }
+        arrays.push_back({.texture = &(map.*kind),
+                          .take_spare = [this, kind] { return renderer.take_spare(kind); },
+                          .needs = std::move(needs),
+                          .nx = nx,
+                          .ny = ny,
+                          .internal_format = internal_format,
+                          .format = format,
+                          .type = std::is_same_v<Texel, float> ? GL_FLOAT : GL_UNSIGNED_BYTE,
+                          .texel_bytes = sizeof(Texel),
+                          .texels = std::as_bytes(values).data(),
+                          .free_texels = std::move(free_texels)});
+    }
+};
+
 MapRenderer::~MapRenderer() {
-    glDeleteTextures(1, &texture_);  // zero is ignored
-    glDeleteTextures(1, &colour_texture_);
-    glDeleteTextures(1, &water_texture_);
-    glDeleteTextures(1, &area_texture_);
-    glDeleteTextures(1, &flow_texture_);
-    glDeleteTextures(1, &nearby_area_texture_);
-    glDeleteTextures(1, &uplift_texture_);
-    glDeleteTextures(1, &sediment_texture_);
-    glDeleteTextures(1, &hardness_texture_);
-    glDeleteTextures(1, &gravel_texture_);
+    delete_textures(shown_);
+    delete_textures(spare_);
     glDeleteVertexArrays(1, &vao_);
 }
 
-void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
-                         const Field2D<double>& drainage_area_m2,
-                         const Field2D<std::uint32_t>& receiver,
-                         const Field2D<double>& uplift_factor,
-                         const Field2D<double>& sediment,
-                         const Field2D<double>& k_factor, double discharge_per_m2,
-                         const Field2D<double>& gravel, double colours_from_m) {
-    if (z.empty()) {
-        throw std::invalid_argument("MapRenderer: field is empty");
+void MapRenderer::upload(MapTexels&& texels) {
+    begin(std::move(texels));
+    while (!send(std::numeric_limits<std::size_t>::max())) {
     }
-    if (!(std::isfinite(discharge_per_m2) && discharge_per_m2 >= 0.0)) {
-        throw std::invalid_argument("MapRenderer: the discharge must be finite and >= 0");
-    }
-    if (!std::isfinite(colours_from_m)) {
-        throw std::invalid_argument("MapRenderer: the colours must start at a finite height");
-    }
-    const auto same_size = [&z](const auto& field) {
-        return field.nx() == z.nx() && field.ny() == z.ny();
-    };
-    if (!(same_size(fill.lake_depth) && same_size(fill.sea) && same_size(drainage_area_m2) &&
-          same_size(receiver) && same_size(sediment) &&
-          (uplift_factor.empty() || same_size(uplift_factor)) &&
-          (k_factor.empty() || same_size(k_factor)) &&
-          (gravel.empty() || same_size(gravel)))) {
-        throw std::invalid_argument(
-            "MapRenderer: the water, drainage, uplift, sediment, hardness or gravel map is on "
-            "a different grid");
-    }
-    require_fits(z, GL_MAX_TEXTURE_SIZE, "a texture");
+    show();
+}
 
-    std::vector<float> texels = float_texels(z);
-    // The range comes from the doubles, as in colour_pixels().
-    HeightRange heights;
-    double area_max = 0.0;
-    parallel_invoke(
-        [&] { heights = height_range(z); },
-        [&] {
-            area_max = *std::max_element(drainage_area_m2.values().begin(),
-                                         drainage_area_m2.values().end());
-        });
+void MapRenderer::begin(MapTexels&& texels) {
+    sending_.reset();
+    require_fits(texels.extent);
+    sending_ = std::make_unique<Sending>(std::move(texels), *this);
+    Sending& next = *sending_;
+    MapTexels& sent = next.texels;
+    Source& map = next.map;
+    map.extent = sent.extent;
+    map.z_min = sent.heights.min_m;
+    map.z_max = sent.heights.max_m;
+    map.area_max = sent.area_max_m2;
+    map.colours_from = sent.colours_from_m;
+    map.sea_level_m = sent.sea_level_m;
+    map.discharge_per_m2 = sent.discharge_per_m2;
+    // Without the water texture the shader could not tell sea from land, so drainage is
+    // then left out too.
+    next.add(sent.elevation, &Source::elevation, {}, GL_R32F);
+    next.add(sent.water, &Source::water, {}, GL_R32F);
+    next.add(sent.area, &Source::area, {&map.water}, GL_R32F);
+    next.add(sent.nearby, &Source::nearby, {&map.area}, GL_R32F, GL_RED);
+    next.add(sent.links, &Source::flow, {&map.nearby}, GL_R8UI, GL_RED_INTEGER);
+    next.add(sent.uplift, &Source::uplift, {}, GL_R32F);
+    next.add(sent.sediment, &Source::sediment, {}, GL_R32F);
+    next.add(sent.hardness, &Source::hardness, {}, GL_R32F);
+    next.add(sent.gravel, &Source::gravel, {}, GL_R8);
+}
 
+bool MapRenderer::send(std::size_t most_bytes) {
+    if (!sending_) {
+        throw std::logic_error("MapRenderer: no map to send");
+    }
     clear_gl_errors();
-    GLenum error = GL_NO_ERROR;
-    const GLuint texture = make_float_texture(z.nx(), z.ny(), texels, error);
-    if (texture == 0) {
-        throw std::runtime_error("MapRenderer: could not create the texture (GL error " +
-                                 std::to_string(error) + ")");
+    std::size_t left = std::max<std::size_t>(most_bytes, 1);
+    if (!send_arrays(left)) {
+        return false;
     }
-    // Freed: up to 1 GiB, not needed from here on. (`= {}` would keep the
-    // memory.)
-    std::vector<float>().swap(texels);
+    return colour_sent(left);
+}
 
-    // Any may be 0: the map is then shown without what it is for. Without the
-    // water texture the shader could not tell sea from land, so drainage is
-    // then left out too. Each temporary copy is freed before the next is made.
-    GLuint water = 0;
-    GLuint area = 0;
-    GLuint nearby = 0;
-    GLuint flow = 0;
-    GLuint uplift = 0;
-    GLuint loose = 0;
-    GLuint hardness = 0;
-    GLuint pale = 0;
-    try {
-        water = make_float_texture(z.nx(), z.ny(), water_texels(fill), error);
-        if (water != 0) {
-            area = make_float_texture(z.nx(), z.ny(), float_texels(drainage_area_m2), error);
+// Sends at least a row, and returns whether all the arrays are there.
+bool MapRenderer::send_arrays(std::size_t& left) {
+    Sending& next = *sending_;
+    for (; next.array < next.arrays.size(); ++next.array, next.rows = 0) {
+        const SentArray& array = next.arrays[next.array];
+        const bool wanted =
+            std::ranges::all_of(array.needs, [](const GLuint* other) { return *other != 0; });
+        if (wanted) {
+            if (left == 0) {
+                return false;
+            }
+            if (next.rows == 0) {
+                make_texture(array);
+            }
+            const std::size_t row_bytes = static_cast<std::size_t>(array.nx) * array.texel_bytes;
+            const int rows = rows_within(left, row_bytes, array.ny - next.rows);
+            send_rows(array, next.rows, rows);
+            next.rows += rows;
+            left -= std::min(left, static_cast<std::size_t>(rows) * row_bytes);
+            if (const GLenum error = glGetError(); error != GL_NO_ERROR) {
+                clear_gl_errors();
+                glDeleteTextures(1, array.texture);
+                *array.texture = 0;  // the map is then shown without what it is for
+                if (array.texture == &next.map.elevation) {
+                    sending_.reset();
+                    throw std::runtime_error(
+                        "MapRenderer: could not create the texture (GL error " +
+                        std::to_string(error) + ")");
+                }
+            } else if (next.rows < array.ny) {
+                return false;
+            }
         }
-        if (area != 0) {
-            const Field2D<std::uint8_t> links = link_bytes(fill, receiver);
-            nearby = make_nearby_texture(nearby_river_areas(links, drainage_area_m2), error);
-            flow = nearby != 0 ? make_link_texture(links, error) : 0;
-        }
-        if (!uplift_factor.empty()) {
-            uplift = make_float_texture(z.nx(), z.ny(), float_texels(uplift_factor), error);
-        }
-        loose = make_float_texture(z.nx(), z.ny(), float_texels(sediment), error);
-        if (!k_factor.empty()) {
-            hardness = make_float_texture(z.nx(), z.ny(), hardness_texels(k_factor), error);
-        }
-        pale = make_cell_texture(z.nx(), z.ny(), GL_R8, GL_RED, GL_UNSIGNED_BYTE,
-                                 gravel_texels(gravel, z.size()).data(), error);
-    } catch (...) {
-        glDeleteTextures(1, &texture);
-        glDeleteTextures(1, &water);
-        glDeleteTextures(1, &area);
-        glDeleteTextures(1, &flow);
-        glDeleteTextures(1, &nearby);
-        glDeleteTextures(1, &uplift);
-        glDeleteTextures(1, &loose);
-        glDeleteTextures(1, &hardness);
-        glDeleteTextures(1, &pale);
-        throw;
+        array.free_texels();
     }
+    return true;
+}
 
-    Source next{texture,
-                0,
-                water,
-                area,
-                uplift,
-                loose,
-                hardness,
-                map_extent(z),
-                heights.min_m,
-                heights.max_m,
-                area_max,
-                colours_from_m};
-    next.colour = make_colour_texture(next);
+// Draws at least a row of the coloured copy, and returns whether the map is ready. A cell counts
+// as the bytes of its colour.
+bool MapRenderer::colour_sent(std::size_t left) {
+    Sending& next = *sending_;
+    // The uplift that goes on belongs to the map on screen until show().
+    Source map = next.map;
+    if (next.texels.same_uplift) {
+        map.uplift = shown_.uplift;
+    }
+    const auto begin_again = [&] {
+        glDeleteTextures(1, &next.map.colour);
+        next.map.colour = 0;
+        next.coloured.reset();
+        next.rows = 0;
+        next.ready = false;
+    };
+    // What is drawn was changed on the way.
+    if (next.coloured && !colours_are_wanted()) {
+        begin_again();
+    }
+    if (next.ready) {
+        return true;
+    }
+    if (left == 0) {
+        return false;
+    }
+    if (!next.coloured) {
+        next.coloured = drawn(map, wanted_);
+        next.coloured_threshold_m2 = river_threshold_m2_;
+        next.map.colour = take_spare(&Source::colour);
+        if (next.map.colour == 0) {
+            next.map.colour = begin_colour_texture(map.extent);
+        }
+        next.rows = 0;
+    }
+    if (next.map.colour != 0) {
+        map.colour = next.map.colour;
+        const int ny = map.extent.ny;
+        if (next.rows < ny) {
+            const std::size_t row_bytes = 4 * static_cast<std::size_t>(map.extent.nx);
+            const int rows = rows_within(left, row_bytes, ny - next.rows);
+            if (!draw_colour_rows(map, next.rows, rows)) {
+                next.map.colour = 0;
+            }
+            next.rows += rows;
+            left -= std::min(left, static_cast<std::size_t>(rows) * row_bytes);
+            if (next.map.colour != 0 && (next.rows < ny || left == 0)) {
+                return false;  // the smaller copies are made in a frame of their own
+            }
+        }
+        if (next.map.colour != 0 && !finish_colour_texture(next.map.colour)) {
+            next.map.colour = 0;
+        }
+    }
+    next.ready = true;
+    return true;
+}
 
-    glDeleteTextures(1, &texture_);
-    glDeleteTextures(1, &colour_texture_);
-    glDeleteTextures(1, &water_texture_);
-    glDeleteTextures(1, &area_texture_);
-    glDeleteTextures(1, &flow_texture_);
-    glDeleteTextures(1, &nearby_area_texture_);
-    glDeleteTextures(1, &uplift_texture_);
-    glDeleteTextures(1, &sediment_texture_);
-    glDeleteTextures(1, &hardness_texture_);
-    glDeleteTextures(1, &gravel_texture_);
-    flow_texture_ = flow;  // only the 3D view reads these three
-    nearby_area_texture_ = nearby;
-    gravel_texture_ = pale;
-    uplift_texture_ = next.uplift;
-    sediment_texture_ = next.sediment;
-    hardness_texture_ = next.hardness;
-    texture_ = next.elevation;
-    colour_texture_ = next.colour;
-    water_texture_ = next.water;
-    area_texture_ = next.area;
-    extent_ = next.extent;
-    z_min_ = next.z_min;
-    z_max_ = next.z_max;
-    area_max_ = next.area_max;
-    sea_level_m_ = fill.sea_level_m;
-    colours_from_m_ = next.colours_from;
-    discharge_per_m2_ = discharge_per_m2;
+bool MapRenderer::colours_are_wanted() const {
+    // The uplift that goes on belongs to the map on screen until show().
+    Source map = sending_->map;
+    if (sending_->texels.same_uplift) {
+        map.uplift = shown_.uplift;
+    }
+    return sending_->coloured == drawn(map, wanted_) &&
+           sending_->coloured_threshold_m2 == river_threshold_m2_;
+}
+
+void MapRenderer::show() {
+    if (!sending_ || !sending_->ready || !colours_are_wanted()) {
+        throw std::logic_error("MapRenderer: the map is not ready");
+    }
+    Source& next = sending_->map;
+    if (sending_->texels.same_uplift) {
+        std::swap(next.uplift, shown_.uplift);
+    }
+    std::swap(shown_, next);
+    if (keeps_textures_) {
+        std::swap(spare_, next);
+    }
+    sending_.reset();  // with the textures of the old map, or what was still spare
     ++generation_;
+}
+
+void MapRenderer::keep_textures(bool keep) {
+    keeps_textures_ = keep;
+    if (!keep) {
+        delete_textures(spare_);
+    }
+}
+
+unsigned MapRenderer::take_spare(unsigned Source::*kind) {
+    const MapExtent& next = sending_->map.extent;
+    if (spare_.extent.nx != next.nx || spare_.extent.ny != next.ny) {
+        return 0;
+    }
+    return std::exchange(spare_.*kind, 0);
 }
 
 void MapRenderer::set_wanted(Layers wanted) {
@@ -393,10 +428,14 @@ void MapRenderer::set_river_threshold_m2(double area_m2) {
 void MapRenderer::remake_colour_texture() {
     // The old copy goes first: it shows the wrong setting, and its memory may
     // be needed for the new one.
-    glDeleteTextures(1, &colour_texture_);
-    colour_texture_ = 0;
+    glDeleteTextures(1, &shown_.colour);
+    shown_.colour = 0;
     clear_gl_errors();
-    colour_texture_ = make_colour_texture(current());
+    shown_.colour = begin_colour_texture(shown_.extent);
+    if (shown_.colour != 0 && !(draw_colour_rows(shown_, 0, shown_.extent.ny) &&
+                                finish_colour_texture(shown_.colour))) {
+        shown_.colour = 0;
+    }
 }
 
 // Failure is not an error: the map then draws one cell per pixel at every zoom.
@@ -405,18 +444,14 @@ void MapRenderer::remake_colour_texture() {
 // GL_OUT_OF_MEMORY. The GL specification leaves the context's state undefined
 // after that error; carrying on relies on the driver rejecting the one call and
 // nothing else, as Mesa does.
-unsigned MapRenderer::make_colour_texture(const Source& source) const {
-    const int nx = source.extent.nx;
-    const int ny = source.extent.ny;
-    if (!can_draw_into(nx, ny)) {
+unsigned MapRenderer::begin_colour_texture(const MapExtent& extent) {
+    if (extent.nx == 0 || !can_draw_into(extent.nx, extent.ny)) {
         return 0;
     }
     GLuint colour = 0;
     glCreateTextures(GL_TEXTURE_2D, 1, &colour);
-    glTextureStorage2D(colour, mip_levels(nx, ny), GL_RGBA8, nx, ny);
-    if (glGetError() != GL_NO_ERROR) {
-        glDeleteTextures(1, &colour);
-        clear_gl_errors();
+    glTextureStorage2D(colour, mip_levels(extent.nx, extent.ny), GL_RGBA8, extent.nx, extent.ny);
+    if (!keep_without_error(colour)) {
         return 0;
     }
     // Averaging is done on these display values, not on linear light, which
@@ -426,36 +461,31 @@ unsigned MapRenderer::make_colour_texture(const Source& source) const {
     // The default wraps around, which would blend opposite edges of the map.
     glTextureParameteri(colour, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTextureParameteri(colour, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return colour;
+}
 
+bool MapRenderer::draw_colour_rows(const Source& source, int first, int count) const {
     // Level 0 is the shader's own output, one pixel per cell. Framebuffer row 0
     // is texture row 0, so cell (i, j) lands in texel (i, j).
     GLuint framebuffer = 0;
     glCreateFramebuffers(1, &framebuffer);
-    glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, colour, 0);
+    glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, source.colour, 0);
     const bool complete = glCheckNamedFramebufferStatus(framebuffer, GL_FRAMEBUFFER) ==
                           GL_FRAMEBUFFER_COMPLETE;
     if (complete) {
-        const ViewportPx cells{nx, ny};
+        const ViewportPx cells{source.extent.nx, source.extent.ny};
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         draw_pass(source, false, wanted_, fit_view(source.extent, cells), cells, 0.0f, 0.0f,
-                  0.0f);
+                  0.0f, PixelRows{first, count});
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glGenerateTextureMipmap(colour);
     }
     glDeleteFramebuffers(1, &framebuffer);
-
-    if (glGetError() != GL_NO_ERROR || !complete) {
-        glDeleteTextures(1, &colour);
-        clear_gl_errors();
-        return 0;
-    }
-    return colour;
+    return keep_without_error(source.colour, complete);
 }
 
-MapRenderer::Source MapRenderer::current() const {
-    return {texture_,        colour_texture_,   water_texture_,    area_texture_,
-            uplift_texture_, sediment_texture_, hardness_texture_, extent_,
-            z_min_,          z_max_,            area_max_,         colours_from_m_};
+bool MapRenderer::finish_colour_texture(unsigned colour) {
+    glGenerateTextureMipmap(colour);
+    return keep_without_error(colour);
 }
 
 unsigned MapRenderer::ground_texture(const Source& source, GroundColour ground) {
@@ -479,19 +509,20 @@ Layers MapRenderer::drawn(const Source& source, Layers wanted) {
 
 void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background_r,
                        float background_g, float background_b) const {
-    if (texture_ == 0) {
+    if (shown_.elevation == 0) {
         return;
     }
     // More than one cell per pixel: average, to avoid shimmer, if there is a
     // colour texture to average from.
-    const bool average = colour_texture_ != 0 && view.metres_per_pixel > extent_.dx;
-    draw_pass(current(), average, wanted_, view, viewport, background_r, background_g,
+    const bool average = shown_.colour != 0 && view.metres_per_pixel > shown_.extent.dx;
+    draw_pass(shown_, average, wanted_, view, viewport, background_r, background_g,
               background_b);
 }
 
 void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layers layers,
                             const View2D& view, ViewportPx viewport, float background_r,
-                            float background_g, float background_b) const {
+                            float background_g, float background_b,
+                            std::optional<PixelRows> rows) const {
     // The shader works in cell units: cell = floor(origin + pixel * step). Doing
     // the large subtraction here, in double, and passing the origin as a whole
     // cell and an offset keeps the shader's floats precise.
@@ -546,35 +577,41 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layer
     glViewport(0, 0, viewport.width, viewport.height);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    glDisable(GL_SCISSOR_TEST);
+    if (rows) {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, rows->first, viewport.width, rows->count);
+    } else {
+        glDisable(GL_SCISSOR_TEST);
+    }
     glDisable(GL_CULL_FACE);
     glDisable(GL_DITHER);  // the bytes should be the nearest to the shader's output
     glUseProgram(program);
     glBindVertexArray(vao_);
     glBindTextureUnit(0, source.elevation);
-    // Unbound unless read: while upload() colours the map, this texture is
-    // being drawn into.
+    // Unbound unless read: while the map is coloured, this texture is being
+    // drawn into.
     glBindTextureUnit(1, use_colour_texture ? source.colour : 0);
     glBindTextureUnit(2, source.water);
     glBindTextureUnit(3, source.area);
     glBindTextureUnit(4, ground_texture(source, layers.ground));
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDisable(GL_SCISSOR_TEST);
     glBindVertexArray(0);
     glUseProgram(0);
 }
 
 std::vector<std::uint8_t> MapRenderer::render_one_pixel_per_cell(Layers layers) const {
-    if (texture_ == 0) {
+    if (shown_.elevation == 0) {
         throw std::runtime_error("MapRenderer: no map uploaded");
     }
-    const int nx = extent_.nx;
-    const int ny = extent_.ny;
+    const int nx = shown_.extent.nx;
+    const int ny = shown_.extent.ny;
     const ViewportPx viewport{nx, ny};
     const std::size_t row_bytes = 3 * static_cast<std::size_t>(nx);
     // The background is magenta, which no map colour is: a stray one shows.
     std::vector<std::uint8_t> pixels =
         draw_offscreen(nx, ny, false, [&] {
-            draw_pass(current(), false, layers, fit_view(extent_, viewport), viewport, 1.0f,
+            draw_pass(shown_, false, layers, fit_view(shown_.extent, viewport), viewport, 1.0f,
                       0.0f, 1.0f);
         }).rgb;
 

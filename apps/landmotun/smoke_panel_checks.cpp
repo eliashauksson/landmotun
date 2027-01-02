@@ -241,6 +241,8 @@ Smoke::Verdict Smoke::check_forcing_playing() {
     switch (phase_) {
         case 0:
             kept_forcing_ = forcing;
+            // So slowly that the next picture is always ready when one is on screen.
+            state.run.frame_share = 10'000;
             run_with_panel("bar/forcing");
             enter_number("forcing/uplift", "2", expect([&state, &run] {
                              const Box& last = state.places.last.at("forcing/uplift/slider");
@@ -270,15 +272,46 @@ Smoke::Verdict Smoke::check_forcing_playing() {
             if (!run.status.playing) {
                 return fail("the run stopped");
             }
+            change_forcing(state, lm::CommandKind::set_rain, kept_forcing_.rain_m_per_yr);
+            baseline_steps_ = shown_steps();
+            frames_arriving_ = 0;
+            return go_on(3, "the next picture but one");
+        case 3:
+            // Some frames after a picture began to come the worker has made the next one.
+            if (!run.arriving || shown_steps() == baseline_steps_ || ++frames_arriving_ < 30) {
+                return wait("the next picture but one");
+            }
+            change_forcing(state, lm::CommandKind::set_uplift_rate, 0.003);
+            baseline_steps_ = shown_steps();
+            frames_arriving_ = 0;
+            return go_on(4, "a step to take 3 mm/yr");
+        case 4:
+            // Taken, while the picture from before it arrives: the one after it will show it.
+            if (run.status.pending_changes != 0 || !run.arriving ||
+                shown_steps() == baseline_steps_ || ++frames_arriving_ < 30) {
+                return wait("a step to take 3 mm/yr");
+            }
+            // Set back before that picture is on screen.
+            change_forcing(state, lm::CommandKind::set_uplift_rate, 0.002);
+            between_shown_ = false;
+            return go_on(5, "the value set back");
+        case 5:
+            between_shown_ = between_shown_ || forcing.uplift_m_per_yr == 0.003;
+            if (forcing.uplift_m_per_yr == 0.003 && run.waiting_uplift != 0.002) {
+                return fail("3 mm/yr counts as settled, but the run has 2 again");
+            }
+            if (!nothing_waits(run) || !between_shown_) {
+                return wait("a picture with 3 mm/yr, and then one with 2 again");
+            }
             change_forcing(state, lm::CommandKind::set_uplift_rate,
                            kept_forcing_.uplift_m_per_yr);
-            change_forcing(state, lm::CommandKind::set_rain, kept_forcing_.rain_m_per_yr);
-            return go_on(3, "the old values");
-        case 3:
+            return go_on(6, "the old uplift");
+        case 6:
             if (!nothing_waits(run)) {
                 return wait("a picture with the old values");
             }
-            phase_ = 4;
+            state.run.frame_share = small_share;
+            phase_ = 7;
             [[fallthrough]];
         default:
             return put_back_and_pass("uplift 2 mm/yr, rain 3 m/yr");

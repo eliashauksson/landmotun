@@ -10,6 +10,7 @@
 #include "app_window.hpp"
 #include "colours.hpp"
 #include "controls.hpp"
+#include "core/parallel.hpp"
 #include "core/view2d.hpp"
 #include "flight_view.hpp"
 #include "frame_times.hpp"
@@ -424,6 +425,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     try {
+        lm::set_pool_gives_way(true);  // to the window
         return run(options);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "landmotun: %s\n", error.what());

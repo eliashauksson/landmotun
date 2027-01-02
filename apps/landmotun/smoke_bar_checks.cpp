@@ -202,6 +202,10 @@ Smoke::Verdict Smoke::check_pace_holds() {
             return go_on(2, "the clicks");
         case 2:
         case 5:
+            // Steps from before the choice may still be on their way to the screen.
+            if (!caught_up()) {
+                return wait("the steps made so far on screen");
+            }
             count_from_now();
             return go_on(phase_ + 1, "the count to begin");
         case 3:

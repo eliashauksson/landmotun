@@ -7,9 +7,10 @@
 //
 // Zoomed out beyond one cell per pixel, picking one cell per pixel would
 // shimmer while panning. The shader then reads u_colour instead: this shader's
-// own one-pixel-per-cell output, with downscaled copies (made once per map by
-// MapRenderer::upload). --check-shading does not cover that path. If the GPU
-// cannot make those copies, this path is not used.
+// own one-pixel-per-cell output, with downscaled copies (made by MapRenderer
+// while a map is sent, and again when a layer is switched). --check-shading
+// compares that path only between two ways of sending a map, not with the CPU.
+// If the GPU cannot make those copies, this path is not used.
 //
 // What is drawn over what, the first that fits a cell:
 // 1. water is shown and the cell is sea or lake: a flat colour;
@@ -66,8 +67,8 @@ uniform vec2 u_origin_offset;
 uniform float u_cells_per_pixel;
 uniform float u_dx;                 // cell size, metres
 // The height colours run from u_ramp_low to the highest ground on the whole
-// map: from the lowest level the sea reaches where water is shown (upload() in
-// src/render/map_view.hpp), since the sea is then painted over,
+// map: from the lowest level the sea reaches where water is shown (colours_from_m in
+// src/detail/map_texels.hpp), since the sea is then painted over,
 // else from the lowest ground, as in the CPU preview.
 uniform float u_ramp_low;           // metres
 uniform float u_inverse_ramp_span;  // 1 / (highest - u_ramp_low), or 0 if not above 0

@@ -28,6 +28,7 @@ std::uint64_t fnv1a64(std::string_view text, std::uint64_t h = fnv1a64_offset_ba
 // CRC-32 as used by zlib, gzip and PNG: reflected polynomial 0xEDB88320,
 // initial value and final XOR 0xFFFFFFFF. Same results and chaining as
 // Python's zlib.crc32: crc32(b, crc32(a)) == crc32(a + b).
+// Long spans are shared between threads (core/parallel.hpp), with the same result.
 std::uint32_t crc32(std::span<const std::byte> bytes, std::uint32_t crc = 0);
 
 // Hash of a field's shape and values:

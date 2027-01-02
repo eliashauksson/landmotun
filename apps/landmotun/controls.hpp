@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <imgui.h>
@@ -40,7 +41,8 @@ struct ControlsState {
     // made from, which the New map page begins with.
     lm::Config settings;
     lm::Config defaults;  // configs/default.toml: a process value is "changed" against it
-    lm::MapData map;      // must be the map last uploaded to the renderer
+    lm::MapData map;      // must be the map last uploaded to the renderer; show_map changes it
+    std::jthread clearing;  // frees the map that was on screen before
     std::string worlds_dir;
     // What the world on screen is called: its file's name without .lmsnap, or nothing for a new
     // map that was not saved yet.
@@ -98,11 +100,10 @@ void switch_detail(ViewState& views, const ControlsState& state, bool on);
 // none of the controls.
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport);
 
-// Uploads all of the map that the renderer draws.
+// Uploads all of the map that the renderer draws, in one go.
 void upload_map(lm::MapRenderer& renderer, const lm::MapData& map);
 
-// Uploads next and only then makes it the state's map, so a throw leaves both
-// as they were.
+// Shows the map that the renderer was sent and is ready to show, next, and makes it the state's.
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next);
 
 // Shows a failure in the message box and prints it to stderr.

@@ -72,6 +72,12 @@ lm::DetailSource detail_of(const Scene& scene) {
                        : lm::detail_source(*scene.world, scene.z, scene.fill);
 }
 
+lm::MapTexels texels_of(const Scene& scene) {
+    return lm::map_texels(scene.z, scene.fill, scene.area_m2, scene.receiver, scene.uplift_factor,
+                          scene.sediment, scene.k_factor, scene_discharge_per_m2, scene.gravel,
+                          scene.colours_from_m);
+}
+
 Scene moved_by(Scene scene, double metres) {
     scene.fill.sea_level_m += metres;
     scene.colours_from_m += metres;

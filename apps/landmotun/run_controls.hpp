@@ -29,6 +29,7 @@ struct PictureStats {
     double water_s = 0.0;
     double detail_s = 0.0;
     double tiles = 0.0;
+    double texels_s = 0.0;
     double upload_s = 0.0;
     // When the last picture was shown, or Play pressed; unset while stopped.
     std::optional<std::chrono::steady_clock::time_point> previous;
@@ -41,11 +42,33 @@ struct LastPicture {
     double water_s = 0.0;
     double detail_s = 0.0;
     std::size_t tiles = 0;  // of the ground between the cells, that it brought
-    double upload_s = 0.0;  // of the map and the tiles
+    double texels_s = 0.0;  // of making what the graphics card gets of the map
+    double upload_s = 0.0;  // of sending that and the tiles, over all its frames
 };
 
+// What the worker has made and is on its way to the screen, over as many frames as it needs
+// (SENDING, render/map_view.hpp). The map on screen stays the state's until it is there.
+struct Arriving {
+    std::optional<lm::Picture> picture;  // goes first
+    std::optional<lm::NewMap> new_map;
+    std::optional<std::string> error;  // reported once all is shown, so that it is what stays
+    bool begun = false;     // the first of the two is being sent
+    bool map_sent = false;  // all of it but its tiles
+    std::size_t tiles = 0;  // that it brought
+    double upload_s = 0.0;  // spent on it so far
+};
+
+// What one frame sends of a map, and after it of its tiles, so that the window does not stand
+// still. A cell takes some 26 bytes with its colour: up to about 800 x 800 cells all go in one
+// frame, and 4096 x 4096 in some 27. A tile takes 39 kB, so 3000 go in some 7.
+inline constexpr std::size_t bytes_per_frame = std::size_t{16} << 20;
+
 struct RunState {
-    lm::SimStatus status;  // as of the last apply_sim_update
+    // As of the last time the worker was asked (apply_sim_update). While something arrives it is
+    // not idle, and busy if that is a new map: what is on screen is not the latest.
+    lm::SimStatus status;
+    std::optional<Arriving> arriving;
+    std::size_t frame_share = bytes_per_frame;
     double pace_yr_per_s = lm::start_pace_yr_per_s;  // one of lm::paces_yr_per_s
     lm::PaceMeter meter;                             // of the pictures while playing
     // A flight waits for the step in progress, or is under way (flight_view.hpp): Play and Step do
@@ -88,7 +111,8 @@ void step_action(ControlsState& state);
 
 // Takes what the worker has made and puts it on screen: a picture's map goes to renderer
 // and its tiles to terrain, so that both are drawn from the same frame on. Call it once a
-// frame.
+// frame: each call sends a limited part, and a large map is shown some frames after it has come.
+// The worker is asked for more only then.
 // A new map replaces state.map only if its upload succeeds, and only then is
 // the worker given its world. Returns whether a new map is now on screen.
 bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,

@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "core/parallel.hpp"
 #include "core/timer.hpp"
 #include "core/units.hpp"
 #include "io/config.hpp"
@@ -162,6 +163,7 @@ SimUpdate SimThread::poll() {
 }
 
 void SimThread::work() {
+    give_way();
     // Before this a running world gets no new picture (RARER).
     const auto picture_due = [this] {
         return last_picture_ ? last_picture_->made +
@@ -227,6 +229,9 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
         hydrology_map(map, stepped_with_.boundary);
         water_ = map.water;
         picture.water_s = seconds_since(water);
+        const auto texels = Clock::now();
+        picture.texels = texels_of(map, true);
+        picture.texels_s = seconds_since(texels);
     });
     const bool map_made = !failure;
     if (map_made) {
@@ -261,10 +266,12 @@ void SimThread::add_detail(Picture& picture) {
     DetailCamera& seen = wanted->seen;
     seen.camera = lifted(seen.camera, source, wanted->near_level, seen.exaggeration);
     PictureDetail detail;
-    detail.tiles = detail.cache.fill(
+    std::vector<DetailFrame::Made> tiles = detail.cache.fill(
         source, detail_view(seen.camera, seen.viewport, seen.exaggeration,
                             map_extent(map.elevation), height_range(map.elevation),
                             map.water->fill.sea_level_m));
+    detail.tiles = tiles.size();
+    detail.texels = tile_texels(std::move(tiles));
     picture.detail = std::move(detail);
     picture.detail_s = seconds_since(start);
 }
@@ -280,6 +287,7 @@ void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
     NewMap made;
     const auto failure = failure_of(job.name, [&] {
         made = job.make();
+        made.texels = texels_of(made.map, false);
         made.world = made.map.world;
     });
     lock.lock();

@@ -16,6 +16,7 @@
 #include "model_check.hpp"
 #include "render/gl_context.hpp"
 #include "render/terrain_view.hpp"
+#include "sending_check.hpp"
 #include "shading_reference.hpp"
 #include "shading_scenes.hpp"
 #include "sim/hillshade.hpp"
@@ -39,6 +40,9 @@ constexpr int hard_edge_exception_limit = 20;
 // the last four a patch touches a coarser one with its corner alone.
 constexpr int few_tiles_per_frame = 3;
 constexpr std::array<int, 6> frames_missing_tiles = {1, 2, 6, 10, 20, 26};
+
+// So few that the tiles of a filled cache are sent in many parts.
+constexpr std::size_t bytes_per_part = 10 * lm::TileTexels::row_bytes;
 
 constexpr std::array<const char*, branch_count> branch_names = {
     "land", "water", "rock", "unlit", "river", "river capped", "line", "law",
@@ -104,9 +108,7 @@ bool check_map(const lm::MapRenderer& map, const lm::Field2D<double>& z) {
 }
 
 void upload(const Scene& scene, lm::MapRenderer& map) {
-    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, scene.uplift_factor,
-               scene.sediment, scene.k_factor, scene_discharge_per_m2, scene.gravel,
-               scene.colours_from_m);
+    map.upload(texels_of(scene));
     map.set_river_threshold_m2(scene_river_threshold_m2);
 }
 
@@ -313,11 +315,13 @@ void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRend
                     lm::TerrainRenderer& terrain, const lm::DetailSource& detail,
                     SceneResult& result) {
     lm::TileCache cache;
-    const std::vector<lm::DetailFrame::Made> tiles = cache.fill(
+    terrain.begin(lm::tile_texels(cache.fill(
         detail, lm::detail_view(view.eye(), view.viewport, view.exaggeration,
                                 lm::map_extent(scene.z), lm::height_range(scene.z),
-                                scene.fill.sea_level_m));
-    terrain.adopt(map, std::move(cache), tiles);
+                                scene.fill.sea_level_m))));
+    while (!terrain.send(bytes_per_part)) {
+    }
+    terrain.adopt(map, std::move(cache));
     lm::DrawStats stats;
     const lm::OffscreenImage gpu = draw_once(view, map, terrain, &detail, stats);
     result.tiles_as_asked =
@@ -439,6 +443,7 @@ int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z,
             passed = check_moved(scene, scene.views.size() - 1, scene_map, terrain) && passed;
         }
     }
+    passed = check_sending() && passed;
     passed = check_model(plane) && passed;
     std::printf("%s\n", passed ? "OK" : "FAILED");
     return passed ? 0 : 1;

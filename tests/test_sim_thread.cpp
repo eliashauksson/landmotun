@@ -13,11 +13,16 @@
 #include <utility>
 #include <vector>
 
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/hash.hpp"
 #include "core/kept_blocks.hpp"
+#include "core/parallel.hpp"
 #include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "detail/tile_cache.hpp"
@@ -25,6 +30,7 @@
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
+#include "same_texels.hpp"
 #include "same_world.hpp"
 #include "session/map_data.hpp"
 #include "session/sim_thread.hpp"
@@ -145,17 +151,18 @@ bool has_own_detail(const lm::Picture& picture, const lm::WantedDetail& wanted) 
     camera.camera = lm::lifted(camera.camera, lm::detail_of(map), wanted.near_level,
                                camera.exaggeration);
     lm::TileCache cache;
-    const std::vector<lm::DetailFrame::Made> expected =
+    std::vector<lm::DetailFrame::Made> made =
         cache.fill(lm::detail_of(map),
                    lm::detail_view(camera.camera, camera.viewport, camera.exaggeration,
                                    lm::map_extent(map.elevation), lm::height_range(map.elevation),
                                    map.water->fill.sea_level_m));
-    REQUIRE(!expected.empty());
-    return picture.detail && picture.detail->cache.size() == expected.size() &&
-           std::ranges::equal(picture.detail->tiles, expected,
-                              [](const auto& a, const auto& b) {
-                                  return a.slot == b.slot && same_tile(a.tile, b.tile);
-                              });
+    REQUIRE(!made.empty());
+    const std::size_t count = made.size();
+    const lm::TileTexels expected = lm::tile_texels(std::move(made));
+    return picture.detail && picture.detail->cache.size() == count &&
+           picture.detail->tiles == count && picture.detail->texels.rows == expected.rows &&
+           picture.detail->texels.a == expected.a && picture.detail->texels.b == expected.b &&
+           picture.detail->texels.c == expected.c;
 }
 
 std::string file_bytes(const fs::path& path) {
@@ -278,6 +285,29 @@ TEST_CASE("sim thread: a picture's water is its ground's, and no step changes it
     REQUIRE(water.routing.surface.empty());
     REQUIRE(water.routing.donors.capacity() == 0);
     REQUIRE(water.routing.donor_start.capacity() == 0);
+}
+
+TEST_CASE("sim thread: a picture and a new map bring their own map's texels", "[session]") {
+    const lm::Config config = check_config();
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    // The uplift map is the adopted world's, which the caller has.
+    REQUIRE(seen.picture->texels.same_uplift);
+    REQUIRE(same_texels(seen.picture->texels, lm::texels_of(seen.picture->map, true)));
+
+    lm::Config other = config;
+    other.terrain.seed += 1;
+    sim.generate(other);
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    REQUIRE_FALSE(seen.new_map->texels.uplift.empty());
+    REQUIRE(same_texels(seen.new_map->texels, lm::texels_of(seen.new_map->map, false)));
+    REQUIRE_FALSE(seen.new_map->texels.elevation == seen.picture->texels.elevation);
 }
 
 TEST_CASE("sim thread: water kept across a refused step still gives lmcli's world",
@@ -565,6 +595,29 @@ TEST_CASE("sim thread: memory is not kept for a run that another map replaces", 
     SKIP("this build keeps the system's operator new");
 #endif
 }
+
+#ifdef __linux__
+TEST_CASE("sim thread: the worker gives way to the window's thread", "[session]") {
+    const auto giving_way = [] {
+        int threads = 0;
+        for (const fs::directory_entry& task : fs::directory_iterator("/proc/self/task")) {
+            const auto id = static_cast<id_t>(std::stoul(task.path().filename().string()));
+            threads += getpriority(PRIO_PROCESS, id) == lm::giving_way_nice ? 1 : 0;
+        }
+        return threads;
+    };
+    if (getpriority(PRIO_PROCESS, 0) >= lm::giving_way_nice) {
+        SKIP("started with a low priority already");
+    }
+    REQUIRE(giving_way() == 0);
+    SimThread sim;
+    sim.adopt(lm::generate_world(check_config()));
+    sim.step(lm::run_settings(check_config()));
+    Seen seen;
+    wait_idle(sim, seen);
+    CHECK(giving_way() == 1);  // the pool's threads only where the program asks for it
+}
+#endif
 
 TEST_CASE("sim thread: play again while playing changes the step from the next one",
           "[session]") {

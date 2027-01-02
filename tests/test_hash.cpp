@@ -1,12 +1,15 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/field2d.hpp"
 #include "core/hash.hpp"
+#include "core/rng.hpp"
 
 using lm::crc32;
 using lm::Field2D;
@@ -37,6 +40,44 @@ TEST_CASE("CRC-32 chaining equals checksumming the concatenation", "[hash][crc32
     const std::string_view text = "123456789";
     const auto bytes = std::as_bytes(std::span(text.data(), text.size()));
     CHECK(crc32(bytes.subspan(4), crc32(bytes.first(4))) == crc32(bytes));
+}
+
+TEST_CASE("CRC-32 is that of the byte-wise rule at every length", "[hash][crc32]") {
+    // The rule itself, a bit at a time: no table and no slices to share a fault with.
+    const auto by_bits = [](std::span<const std::byte> bytes, std::uint32_t crc) {
+        std::uint32_t c = ~crc;
+        for (const std::byte b : bytes) {
+            c ^= static_cast<std::uint32_t>(b);
+            for (int bit = 0; bit < 8; ++bit) {
+                c = (c & 1u) != 0 ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+            }
+        }
+        return ~c;
+    };
+    lm::Xoshiro256ss rng(7);
+    constexpr std::size_t block = std::size_t{1} << 20;  // what a thread takes at once
+    std::vector<std::byte> bytes(3 * block + 40);
+    for (std::byte& b : bytes) {
+        b = static_cast<std::byte>(rng.next() >> 56);
+    }
+    const std::span<const std::byte> all(bytes);
+    // Around the slices of 16 bytes, from starts on no boundary, on from another checksum.
+    for (std::size_t start = 0; start < 3; ++start) {
+        for (std::size_t length = 0; length <= 70; ++length) {
+            const auto part = all.subspan(start, length);
+            INFO("start " << start << ", length " << length);
+            REQUIRE(crc32(part, 0x1234ABCDu) == by_bits(part, 0x1234ABCDu));
+        }
+    }
+    // Around the blocks, which are shared between threads from two on.
+    for (const std::size_t blocks : {std::size_t{1}, std::size_t{2}, std::size_t{3}}) {
+        std::uint32_t expected = by_bits(all.first(blocks * block - 20), 99u);
+        for (std::size_t length = blocks * block - 20; length <= blocks * block + 20; ++length) {
+            INFO("length " << length);
+            REQUIRE(crc32(all.first(length), 99u) == expected);
+            expected = by_bits(all.subspan(length, 1), expected);
+        }
+    }
 }
 
 namespace {
