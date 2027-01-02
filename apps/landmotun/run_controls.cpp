@@ -176,12 +176,19 @@ bool go_on_arriving(ControlsState& state, lm::MapRenderer& renderer,
     return new_map;
 }
 
-// Whether a picture shows the change that waited. Nothing pending, as the value could also be
-// one that was set back while the change before it still waits.
-void drop_if_shown(std::optional<double>& waiting, double shown, std::size_t pending_changes) {
-    if (pending_changes == 0 && waiting == shown) {
-        waiting.reset();
-    }
+// Lets go of a change that waited once a picture shows it. Nothing pending, as the value could
+// also be one that was set back while the change before it still waits. So only with the status
+// of this frame, which a frame that goes on with a picture doesn't ask for.
+void drop_shown_changes(ControlsState& state) {
+    RunState& run = state.run;
+    const lm::Forcing& forcing = state.map.world.forcing;
+    const auto drop = [&run](std::optional<double>& waiting, double shown) {
+        if (run.status.pending_changes == 0 && waiting == shown) {
+            waiting.reset();
+        }
+    };
+    drop(run.waiting_uplift, forcing.uplift_m_per_yr);
+    drop(run.waiting_rain, forcing.rain_m_per_yr);
 }
 
 }  // namespace
@@ -250,6 +257,9 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
     }
     lm::SimUpdate update = state.sim.poll();
     run.status = update.status;
+    // Here as well as at the end, which a fast run never reaches: its next picture is always
+    // there when one is on screen.
+    drop_shown_changes(state);
     if (update.picture || update.new_map || update.error) {
         run.arriving = Arriving{.picture = std::move(update.picture),
                                 .new_map = std::move(update.new_map),
@@ -269,9 +279,7 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
     if (!run.status.playing) {
         run.stats.previous.reset();
     }
-    const lm::Forcing& forcing = state.map.world.forcing;
-    drop_if_shown(run.waiting_uplift, forcing.uplift_m_per_yr, run.status.pending_changes);
-    drop_if_shown(run.waiting_rain, forcing.rain_m_per_yr, run.status.pending_changes);
+    drop_shown_changes(state);
     return new_map;
 }
 
