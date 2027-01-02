@@ -11,6 +11,10 @@ Approved by the user on 2027-01-01 as part 3c of `speed3-plan.md`, which has the
 - **The uplift map** isn't sent again with the pictures of a run, as no step changes it.
 - **The app's state meanwhile:** the worker isn't asked for more, and the app counts as not idle, and as busy for a new map. So a new world or a flight waits for the picture as it waits for a step. A save writes the world on screen, as it does while a step is made; it then counts as not saved.
 - **New checks:** `--check-shading` compares a map and tiles sent in parts with the same sent whole, byte for byte, and that nothing of them shows before the end (`sending_check.hpp`); `--smoke` sends its small maps over some five frames; `ctest` has the checksum against the rule a bit at a time, every array against its field, and the pictures' arrays. Each was seen to fail with a fault planted: 5 in the checksum, 9 in the arrays, 10 in the sending, 2 in the app.
+- **The reviews** (the `reviewer` and Codex, both on 106ae73) found no wrong picture and no wrong world. Mended: a frame in which one picture ends and the next begins sent two shares; the tiles of a picture that failed weren't freed; the whole uplift map was copied for each picture; `--frame-times` counted frames of a picture that was never shown; five sentences in the documents. Three checks are new, each seen to fail: the smallest river changed while a map comes over, another map with the same uplift, and the app busy while a new map arrives.
+- **Accepted from the reviews:** where the camera turns while a picture comes over, the new tiles are for where it looked before, so ground is coarser for some frames (`docs/known-limits.md`). Uploads of tiles aren't checked for errors of the graphics card, as before.
+- **The check "the pace holds the run"** of `--smoke` failed on the laptop: steps made before the choice reached the screen after it, as pictures now take several frames. It waits for them now. The pace itself was right.
+- **Same land:** `speed_compare.py bits` says "same" in all 18 cases.
 - **Left alone:** of a new map's 3.8 s, 2.7 are the terrain itself. Saving still runs on the window's thread.
 
 ## Hand-over
