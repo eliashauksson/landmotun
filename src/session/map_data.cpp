@@ -44,13 +44,14 @@ DetailSource detail_of(const MapData& map) {
 }
 
 MapTexels texels_of(const MapData& map, bool same_uplift) {
+    const Field2D<double> none;
     Field2D<double> k_factor;
     Field2D<double> gravel;
     parallel_invoke([&] { k_factor = rock_k_factor(map.world.bedrock, map.world.geology); },
                     [&] { gravel = cell_gravels(detail_of(map)); });
     MapTexels texels = map_texels(
         map.elevation, map.water->fill, map.water->drainage.area_m2, map.water->routing.receiver,
-        same_uplift ? Field2D<double>() : map.world.uplift_factor, map.world.sediment, k_factor,
+        same_uplift ? none : map.world.uplift_factor, map.world.sediment, k_factor,
         map.water->discharge_per_m2(), gravel, lowest_sea_level(map.world.sea));
     texels.same_uplift = same_uplift;
     return texels;

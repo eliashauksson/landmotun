@@ -206,12 +206,16 @@ Smoke::Verdict Smoke::check_load() {
             return fail("the extra step left the world as saved, so Load proves nothing");
         }
         state.snapshot_path = world_path("world").string();
+        frames_map_arriving_ = 0;
         load_action(state);
         click_control("worlds/don't save");
         return go_on(2, "the answer to the question");
     }
     if (state.run.status.busy || lm::world_difference(saved_world_, state.map.world)) {
         return wait("the saved world back, bit for bit");
+    }
+    if (frames_map_arriving_ < 3) {  // in which advance() sees whether the app is busy
+        return fail("the map came within " + std::to_string(frames_map_arriving_ + 1) + " frames");
     }
     return pass("equal to what was saved, at " +
                 num(state.map.world.time_s / lm::seconds_per_year) + " yr");

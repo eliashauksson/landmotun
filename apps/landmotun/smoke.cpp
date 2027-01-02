@@ -208,6 +208,17 @@ Smoke::Verdict Smoke::advance() {
     if (state.status_is_error && !expects_error_) {
         return fail("the app reported an error: " + state.status);
     }
+    // What is on screen is not the latest, and a run must not go on from a world that is about
+    // to be replaced.
+    if (state.run.arriving) {
+        if (state.run.status.idle) {
+            return fail("the app counted as idle while a picture or a map arrived");
+        }
+        if (state.run.arriving->new_map && !state.run.status.busy) {
+            return fail("the app was not busy while a new map arrived");
+        }
+        frames_map_arriving_ += state.run.arriving->new_map ? 1 : 0;
+    }
     if (awaiting_) {
         const Seen seen = std::move(awaiting_);
         awaiting_ = nullptr;
@@ -238,10 +249,14 @@ std::int64_t Smoke::shown_steps() const {
     return ::shown_steps(f_->controls.run);
 }
 
+bool Smoke::caught_up() const {
+    const RunState& run = f_->controls.run;
+    return !run.arriving && run.last && shown_steps() == run.status.steps;
+}
+
 bool Smoke::settled() const {
     const lm::SimStatus& status = f_->controls.run.status;
-    return status.idle && !status.playing && f_->controls.run.last &&
-           shown_steps() == status.steps;
+    return status.idle && !status.playing && caught_up();
 }
 
 ImVec2 Smoke::map_point() const {

@@ -487,7 +487,7 @@ App measurements at 4096² (evolved world, including picture intervals and frame
 
 Allow for these costs when comparing settings. The app keeps several copies of a world.
 
-- Uplift and rock layers each add 8 bytes per cell to every world copy and snapshot. Their colours each take 4 bytes per cell on the GPU. Each playback picture uploads the uplift map again and recalculates surface hardness.
+- Uplift and rock layers each add 8 bytes per cell to every world copy and snapshot. Their colours each take 4 bytes per cell on the GPU. Each playback picture recalculates surface hardness.
 - Landslides need another 8 bytes per cell during a step. At 4096², `lmcli` took about 10 % longer and peaked about 0.7 GiB higher with slides. Their effect on app memory hasn't been measured.
 - Deposition needs another 8 bytes per cell during erosion. Starting from a 200 000-year-old 4096² world, the [S53 run](docs/studies/s53-load.md) with both deposition coefficients set to 1 took about 11 % longer per step and `lmcli` peaked at 3.4 GiB instead of 3.2 GiB.
 - At 4096² the [S55 gravel comparison](docs/studies/s55-gravel.md) added about 15 % per step and the [S56 floor comparison](docs/studies/s56-floors.md) about 12 %, measured separately on mains with the processor at half its clock speed. The gravel timing started from a world aged 200 000 years and the floor timing from one aged 48 000 years with floors already present. Floors add 16 bytes per cell to the world and snapshots after stepping (268 MB at 4096²). `generate` snapshots omit both floor fields. `lmcli run` then peaked near 3.6 GiB.

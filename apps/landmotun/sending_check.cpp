@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -22,6 +23,8 @@ constexpr std::size_t bytes_per_part = 5000;
 constexpr std::size_t tiles_per_part = 7;
 
 using Pictures = std::vector<std::vector<std::uint8_t>>;
+// Which of pictures_of comes from the coloured copy.
+constexpr std::size_t zoomed_out = lm::ground_colours.size();
 
 // From above the middle of the map, all of it in the picture.
 SceneView whole_map(const lm::MapExtent& extent) {
@@ -86,6 +89,32 @@ bool sent_unseen(lm::MapRenderer& map, lm::TerrainRenderer& terrain, lm::MapTexe
     return stayed && parts >= least_parts;
 }
 
+// Sends the map that whole shows, and changes what is drawn of both on the way: in turn after every
+// part of the sending, as the coloured copy may be at any row, or done.
+bool changed_on_the_way(lm::MapRenderer& whole, lm::MapRenderer& map, lm::TerrainRenderer& terrain,
+                        const std::function<void(lm::MapRenderer&, bool after)>& change) {
+    change(whole, false);
+    const Pictures before = pictures_of(whole, terrain);
+    change(whole, true);
+    const Pictures after = pictures_of(whole, terrain);
+    // The coloured copy, which alone is made ahead, has to show the change.
+    bool as_wanted = before.at(zoomed_out) != after.at(zoomed_out);
+    bool ready = false;
+    for (int at = 1; !ready; ++at) {
+        change(map, false);
+        map.begin(texels_of(full_scene()));
+        for (int part = 0; part < at && !ready; ++part) {
+            ready = map.send(bytes_per_part);
+        }
+        change(map, true);
+        while (!map.send(bytes_per_part)) {
+        }
+        map.show();
+        as_wanted = as_wanted && pictures_of(map, terrain) == after;
+    }
+    return as_wanted;
+}
+
 bool check_maps() {
     const Scene scene = full_scene();
     const Scene other = moved_by(filled_scene(), 30.0);
@@ -107,14 +136,22 @@ bool check_maps() {
     // As the pictures of a run come, without an uplift map, which the coloured copy shows too.
     whole.set_ground_colour(lm::GroundColour::uplift);
     map.set_ground_colour(lm::GroundColour::uplift);
+    Scene later = full_scene();
+    for (std::size_t k = 0; k < later.z.size(); ++k) {
+        later.z.values()[k] += static_cast<double>(k % 5);
+    }
+    whole.upload(texels_of(later));
     const Pictures on_uplift = pictures_of(whole, terrain);
-    lm::MapTexels same = texels_of(scene);
+    passed = report("the later map has other pictures",
+                    pictures_of(map, terrain) != on_uplift) && passed;
+    lm::MapTexels same = texels_of(later);
     same.uplift.clear();
     same.same_uplift = true;
     passed = report("the old map stays, with its uplift map to go on",
                     sent_unseen(map, terrain, std::move(same))) && passed;
-    passed = report("the uplift map goes on",
-                    on_uplift != expected && pictures_of(map, terrain) == on_uplift) && passed;
+    passed = report("the new map comes, and the uplift map goes on",
+                    pictures_of(map, terrain) == on_uplift) && passed;
+    whole.upload(texels_of(scene));
     whole.set_ground_colour(lm::GroundColour::natural);
     map.set_ground_colour(lm::GroundColour::natural);
 
@@ -125,27 +162,16 @@ bool check_maps() {
                     sent_unseen(map, terrain, texels_of(scene)) &&
                         pictures_of(map, terrain) == expected) && passed;
 
-    // At every part of one sending, as the coloured copy may be at any row, or done.
-    bool as_wanted = true;
-    for (int at = 1;; ++at) {
-        whole.set_show_rivers(true);
-        map.set_show_rivers(true);
-        map.begin(texels_of(scene));
-        bool ready = false;
-        for (int part = 0; part < at && !ready; ++part) {
-            ready = map.send(bytes_per_part);
-        }
-        whole.set_show_rivers(false);
-        map.set_show_rivers(false);
-        while (!map.send(bytes_per_part)) {
-        }
-        map.show();
-        as_wanted = as_wanted && pictures_of(map, terrain) == pictures_of(whole, terrain);
-        if (ready) {
-            break;
-        }
-    }
-    return report("rivers switched off on the way", as_wanted) && passed;
+    passed = report("rivers switched off on the way",
+                    changed_on_the_way(whole, map, terrain, [](lm::MapRenderer& one, bool after) {
+                        one.set_show_rivers(!after);
+                    })) && passed;
+    whole.set_show_rivers(true);
+    map.set_show_rivers(true);
+    return report("the smallest river changed on the way",
+                  changed_on_the_way(whole, map, terrain, [](lm::MapRenderer& one, bool after) {
+                      one.set_river_threshold_m2((after ? 8.0 : 1.0) * scene_river_threshold_m2);
+                  })) && passed;
 }
 
 bool check_tiles() {

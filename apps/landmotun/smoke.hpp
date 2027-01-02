@@ -54,9 +54,9 @@ struct SmokeFrame {
     FrameSize size;
 };
 
-// More notches than any zoom range has: 1.1 to this power is above 10^8.
 // So little that the script's small maps come over some five frames, as large ones do.
 inline constexpr FrameShare small_share{.bytes = 100'000, .tiles = 40};
+// More notches than any zoom range has: 1.1 to this power is above 10^8.
 inline constexpr float wheel_to_limit = 200.0f;
 inline constexpr float short_drag_px = 5.0f;  // just a drag (drag_starts_px)
 
@@ -115,6 +115,8 @@ private:
 
     ControlsState& controls() const { return f_->controls; }
     ViewState& views() const { return f_->views; }
+    // Every step that the worker has made is on screen.
+    bool caught_up() const;
     // The run has stopped and its last picture is on screen.
     bool settled() const;
     std::int64_t shown_steps() const;
@@ -488,6 +490,7 @@ private:
     double time_before_s_ = 0.0;
     int frames_arriving_ = 0;  // in which the picture was not yet complete
     int frames_in_parts_ = 0;
+    int frames_map_arriving_ = 0;  // of new maps, since the check of Load set it back
     lm::World saved_world_;
     lm::View2D start_flat_;
     lm::View2D shadow_flat_;

@@ -77,6 +77,7 @@ bool show_picture(ControlsState& state, lm::MapRenderer& renderer,
         }
     });
     if (failure) {
+        terrain.begin({});  // frees the tiles that nobody will adopt
         pause_run(state);
         report_error(state, *failure);
         return true;
@@ -240,7 +241,8 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
                       lm::TerrainRenderer& terrain) {
     RunState& run = state.run;
     bool new_map = false;
-    if (run.arriving) {
+    const bool sent_some = run.arriving.has_value();
+    if (sent_some) {
         new_map = go_on_arriving(state, renderer, terrain);
         if (run.arriving) {
             return new_map;
@@ -254,7 +256,10 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
                                 .error = std::move(update.error)};
         run.status.idle = false;
         run.status.busy = run.status.busy || run.arriving->new_map;
-        new_map = go_on_arriving(state, renderer, terrain) || new_map;
+        if (sent_some) {
+            return new_map;  // this frame has sent its share
+        }
+        new_map = go_on_arriving(state, renderer, terrain);
         if (run.arriving) {
             return new_map;
         }

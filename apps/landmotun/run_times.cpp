@@ -62,7 +62,8 @@ void measure_run(const lm::Config& settings, const lm::MapData& data, lm::Viewpo
     state.run.pace_yr_per_s = 0.0;  // as fast as it can
     start_run(state);
     const PictureStats& stats = state.run.stats;
-    std::vector<double> picture_ms;  // of the frames that send a picture or show it
+    std::vector<double> picture_ms;   // of the frames that send a picture or show it
+    std::vector<double> arriving_ms;  // the same, of a picture that is not shown yet
     std::vector<double> other_ms;
     while (stats.pictures < most_pictures && lm::seconds_since(start) < most_seconds &&
            !state.status_is_error) {
@@ -76,8 +77,13 @@ void measure_run(const lm::Config& settings, const lm::MapData& data, lm::Viewpo
                                    detail ? &source : nullptr, views.look);
         state.sim.want_detail(wanted_detail(views, picture));
         lm::finish_drawing();
-        (arriving || state.run.arriving || stats.pictures > shown ? picture_ms : other_ms)
+        const bool complete = stats.pictures > shown;
+        (arriving || state.run.arriving || complete ? arriving_ms : other_ms)
             .push_back(1000.0 * lm::seconds_since(frame));
+        if (complete) {
+            picture_ms.insert(picture_ms.end(), arriving_ms.begin(), arriving_ms.end());
+            arriving_ms.clear();
+        }
         std::this_thread::sleep_until(frame + least_frame);
     }
     const double seconds = lm::seconds_since(start);

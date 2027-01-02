@@ -240,7 +240,7 @@ bool MapRenderer::send(std::size_t most_bytes) {
         throw std::logic_error("MapRenderer: no map to send");
     }
     clear_gl_errors();
-    std::size_t left = most_bytes;
+    std::size_t left = std::max<std::size_t>(most_bytes, 1);
     if (!send_arrays(left)) {
         return false;
     }
