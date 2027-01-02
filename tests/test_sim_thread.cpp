@@ -24,6 +24,7 @@
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
+#include "same_texels.hpp"
 #include "same_world.hpp"
 #include "session/map_data.hpp"
 #include "session/sim_thread.hpp"
@@ -277,6 +278,29 @@ TEST_CASE("sim thread: a picture's water is its ground's, and no step changes it
     REQUIRE(water.routing.surface.empty());
     REQUIRE(water.routing.donors.capacity() == 0);
     REQUIRE(water.routing.donor_start.capacity() == 0);
+}
+
+TEST_CASE("sim thread: a picture and a new map bring their own map's texels", "[session]") {
+    const lm::Config config = check_config();
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    // The uplift map is the adopted world's, which the caller has.
+    REQUIRE(seen.picture->texels.same_uplift);
+    REQUIRE(same_texels(seen.picture->texels, lm::texels_of(seen.picture->map, true)));
+
+    lm::Config other = config;
+    other.terrain.seed += 1;
+    sim.generate(other);
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    REQUIRE_FALSE(seen.new_map->texels.uplift.empty());
+    REQUIRE(same_texels(seen.new_map->texels, lm::texels_of(seen.new_map->map, false)));
+    REQUIRE_FALSE(seen.new_map->texels.elevation == seen.picture->texels.elevation);
 }
 
 TEST_CASE("sim thread: water kept across a refused step still gives lmcli's world",

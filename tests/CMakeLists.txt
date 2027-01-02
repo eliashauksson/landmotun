@@ -34,6 +34,7 @@ add_executable(lm_tests
     test_ledger.cpp
     test_legend.cpp
     test_map_preview.cpp
+    test_map_texels.cpp
     test_marshes.cpp
     test_math.cpp
     test_messages.cpp
