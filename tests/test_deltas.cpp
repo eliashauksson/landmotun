@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -14,11 +15,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/ledger.hpp"
+#include "core/parallel.hpp"
 #include "core/rng.hpp"
 #include "sim/commands.hpp"
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/evolution.hpp"
+#include "sim/fan.hpp"
 #include "same_world.hpp"
 #include "sim/terrain.hpp"
 #include "test_worlds.hpp"
@@ -661,6 +664,95 @@ TEST_CASE("the larger source is filled first, and the smaller builds on it", "[s
     CHECK(std::abs(together.sediment_m() - 4500.0) <= 1e-9);
 }
 
+namespace {
+
+// What pour does, but with each fan grown at its turn on the ground that the one before it
+// left: what SIDE BY SIDE (sim/fan.hpp) must come to.
+lm::FanTotals pour_in_turn(Sea& sea, Sources sources, const lm::DepressionFill& fill,
+                           const lm::DeltaConfig& delta, bool sea_rises) {
+    std::ranges::stable_sort(sources, std::greater<>(), &Sources::value_type::second);
+    lm::FanSpace space;
+    lm::fill_values(space.marks, sea.bedrock.size(), std::uint16_t{0});
+    space.fit(sea.bedrock.size());
+    lm::Fan fan(fill, all_outlet, delta, sea.bedrock, sea.sediment, nullptr, sea_rises, space);
+    lm::FanTotals totals;
+    for (const auto& [cell, volume] : sources) {
+        REQUIRE(fan.place(cell, volume, totals));
+    }
+    return totals;
+}
+
+// Whether both ways give the same land and the same numbers, to the last bit, whatever the
+// threads.
+void check_side_by_side(const Sea& start, const Sources& sources, const lm::DeltaConfig& delta,
+                        bool sea_rises) {
+    const lm::DepressionFill fill = lm::fill_depressions(start.ground(), all_outlet);
+    Sea expected = start;
+    const lm::FanTotals totals = pour_in_turn(expected, sources, fill, delta, sea_rises);
+    const double dx2 = start.bedrock.dx() * start.bedrock.dx();
+    for (const unsigned threads : {1u, 4u}) {
+        CAPTURE(threads, sea_rises);
+        lm::set_thread_count(threads);
+        Sea sea = start;
+        const lm::DeltaFill result = pour(sea, sources, fill, delta, nullptr, sea_rises);
+        lm::set_thread_count(0);
+        CHECK(std::ranges::equal(sea.sediment.values(), expected.sediment.values()));
+        CHECK(result.placed_m3 == totals.placed_m.value() * dx2);
+        CHECK(result.export_m3 == totals.export_m.value() * dx2);
+        CHECK(result.bypass_m == totals.bypass_m.value());
+        CHECK(result.rounding_m3 == totals.rounding_m * dx2);
+        CHECK(result.shut_in == totals.shut_in);
+        CHECK(result.largest_rest == totals.largest_rest);
+        CHECK(result.sources == sources.size());
+    }
+}
+
+}  // namespace
+
+TEST_CASE("fans grown side by side are the fans built one after another", "[sim][delta]") {
+    // Low islands in a shallow sea of uneven depth, with a river mouth on nearly every shore:
+    // some fans stand alone, many run into earlier ones, and there are several batches.
+    constexpr int cells = 200;
+    Sea sea(cells, 100.0, 5.0, no_land);
+    const auto random = [](std::uint32_t c, std::uint64_t salt) {
+        return lm::u64_to_unit_double(lm::splitmix64_mix(c + salt));
+    };
+    Sources sources;
+    for (int j = 1; j + 1 < cells; ++j) {
+        for (int i = 1; i + 1 < cells; ++i) {
+            const std::uint32_t c = sea.index(i, j);
+            const bool island = i % 7 == 3 && j % 7 == 3;
+            sea.bedrock(i, j) = island ? 3.0 * random(c, 1) + 0.01 : -1.0 - 12.0 * random(c, 2);
+            const bool shore = std::abs(i % 7 - 3) <= 1 && std::abs(j % 7 - 3) <= 1;
+            if (shore && !island && random(c, 3) < 0.6) {
+                sources.emplace_back(c, std::pow(10.0, 3.5 * random(c, 4) - 1.0));
+            }
+        }
+    }
+    REQUIRE(sources.size() > 3 * lm::FanSpace::batch);
+    lm::DeltaConfig delta = test_delta;
+    delta.roughness = 3.0;
+    delta.kept_share = 0.7;
+    for (const bool sea_rises : {false, true}) {
+        check_side_by_side(sea, sources, delta, sea_rises);
+    }
+}
+
+TEST_CASE("a fan that needs more room than the others share is grown in its turn",
+          "[sim][delta]") {
+    constexpr int cells = 320;
+    const Sea sea(cells, 100.0, 5.0, no_land);
+    // The largest covers over 65536 cells; of the two others one stands on it.
+    const Sources sources{{sea.index(20, 20), 300.0},
+                          {sea.index(160, 160), 1.2e6},
+                          {sea.index(170, 160), 400.0}};
+    Sea large = sea;
+    pour(large, {sources[1]});
+    REQUIRE(std::ranges::count_if(large.sediment.values(), [](double s) { return s > 0.0; }) >
+            static_cast<std::ptrdiff_t>(lm::FanSpace::lane_cells));
+    check_side_by_side(sea, sources, test_delta, false);
+}
+
 TEST_CASE("a fan goes around land, and sea it cuts off is a lake", "[sim][delta]") {
     // A wall of land with one gap of one cell, and a bay behind it that touches no
     // edge: the bay is sea only through the gap.
@@ -904,6 +996,6 @@ TEST_CASE("a map without sea keeps no room for fans, also while the sea rises", 
     const lm::DepressionFill fill = lm::fill_depressions(dry.ground(), all_outlet);
     const lm::RiverMouths mouths = lm::find_river_mouths(fill, all_outlet, true);
     REQUIRE(mouths.cells.empty());
-    CHECK(mouths.space.queued.capacity() == 0);
-    CHECK(mouths.space.events.capacity() == 0);
+    CHECK(mouths.space.alone.queued.capacity() == 0);
+    CHECK(mouths.space.alone.events.capacity() == 0);
 }

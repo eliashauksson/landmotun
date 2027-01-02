@@ -370,7 +370,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                                 const FlowRouting& routing,
                                 const Field2D<double>& area_m2,
                                 const Field2D<std::uint32_t>& upstream_cells,
-                                const ErosionLaw& law, std::vector<double>& q_in,
+                                const ErosionLaw& law, RawVector<double>& q_in,
                                 LakeGroups& lakes,
                                 std::span<const std::uint8_t> river_cells = {});
 

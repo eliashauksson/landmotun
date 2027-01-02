@@ -190,7 +190,7 @@ Valley steady_valley(double dx, double n, double channel_area_m2, double g = 0.0
         crept.values()[c] += start.water.fill.holds_level(c) ? 0.0 : uplift * dt_yr;
     }
     Hands hands(start.river);
-    std::vector<double> space;
+    lm::RawVector<double> space;
     lm::diffuse_hillslope(crept, start.water.fill, dt_yr, space, nullptr, nullptr, &hands.over);
     double q_m_per_yr = 0.0;
     for (int i = nx - 1; i > 0; --i) {
@@ -322,7 +322,7 @@ TEST_CASE("a strip between two rivers becomes the steady parabola and hands over
             river[j * static_cast<std::size_t>(cells + 3) + static_cast<std::size_t>(cells) + 1] = 1;
         }
         Hands hands(river);
-        std::vector<double> space;
+        lm::RawVector<double> space;
         const double rise = uplift * dt_yr;
         double moved = 1.0;
         double handed_m3 = 0.0;
@@ -374,7 +374,7 @@ TEST_CASE("no creep leaves a river cell", "[sim][channels]") {
     const lm::DepressionFill fill = lm::fill_depressions(flat, west_outlet);
     const double volume = total(z);
     Hands hands(river);
-    std::vector<double> space;
+    lm::RawVector<double> space;
     const lm::DiffusionReport report =
         lm::diffuse_hillslope(z, fill, 1250.0, space, nullptr, nullptr, &hands.over);  // r = 1/8
     for (int j = 0; j < 3; ++j) {
@@ -873,7 +873,7 @@ TEST_CASE("handed rock that the erosion cannot use is refused before anything ch
     // Apart from the surface, so that a start on the surface would show.
     lm::Field2D<double> after_uplift = before;
     after_uplift.values()[12] += 1.0;
-    std::vector<double> q_in;
+    lm::RawVector<double> q_in;
     lm::LakeGroups no_lakes;
     const auto erode = [&](std::size_t handed_cells, std::span<const std::uint8_t> river) {
         const std::vector<double> handed(handed_cells, 1.0);
@@ -906,7 +906,7 @@ TEST_CASE("channel areas and grids that cannot be used are refused before anythi
     const lm::Field2D<double> wrong(4, 3, 100.0);
     CHECK_THROWS_AS(lm::find_river_cells(start.water.fill, wrong, 1.0), std::invalid_argument);
     Hands small(std::vector<std::uint8_t>(4, 1));
-    std::vector<double> space;
+    lm::RawVector<double> space;
     CHECK_THROWS_AS(lm::diffuse_hillslope(world.bedrock, start.water.fill, 1.0, space, nullptr,
                                           nullptr, &small.over),
                     std::invalid_argument);

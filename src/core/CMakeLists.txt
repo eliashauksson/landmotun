@@ -6,6 +6,8 @@ add_library(lm_core STATIC
     flight.hpp
     hash.cpp
     hash.hpp
+    kept_blocks.cpp
+    kept_blocks.hpp
     ledger.hpp
     math.cpp
     math.hpp

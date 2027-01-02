@@ -237,7 +237,7 @@ TEST_CASE("the heights that the passes end at solve the equation with their own 
     for (const double g : {1.0, 4.0, 10.0}) {
         CAPTURE(g);
         lm::Field2D<double> h = ground;
-        std::vector<double> q_in;
+        lm::RawVector<double> q_in;
         lm::LakeGroups no_lakes;
         // A rise above any first change, so that the tolerance is known: 1 mm.
         const double rise_m = 1e-3 / lm::deposition_tolerance;
@@ -319,7 +319,7 @@ TEST_CASE("without deposition, creep on two layers gives the ground M3 gave",
     world.bedrock = lm::fill_depressions(world.elevation(), config.boundary).filled;
     lift_above_sea(world);
     lm::Field2D<double> reference = world.elevation();
-    std::vector<double> space(reference.size());
+    lm::RawVector<double> space(reference.size());
     int compared = 0;
     for (int step = 0; step < 6; ++step) {
         const lm::DepressionFill fill = lm::fill_depressions(reference, config.boundary);
@@ -356,7 +356,7 @@ TEST_CASE("a little uplift never asks for more passes than none", "[sim][deposit
     const lm::FlowRouting routing = lm::route_flow(ground, fill);
     const lm::Drainage drainage = lm::accumulate_drainage(routing, fill, 1.0);
     const auto erode = [&](double rise_m, lm::Field2D<double>& surface) {
-        std::vector<double> q_in;
+        lm::RawVector<double> q_in;
         lm::LakeGroups no_lakes;
         const lm::ErosionLaw law{.k_dt = 0.01, .m = 0.5, .g = 1.0, .rise_m = rise_m,
                                  .k_dt_sediment = 0.01, .g_sediment = 1.0};
@@ -389,7 +389,7 @@ TEST_CASE("erode_and_deposit refuses what it cannot use, and gives up on passes"
     area.fill(1.0);
     lm::Field2D<std::uint32_t> cells(200, 3, 100.0);
     cells.fill(1);
-    std::vector<double> q_in;
+    lm::RawVector<double> q_in;
     lm::LakeGroups no_lakes;
     const auto call = [&](const lm::ErosionLaw& law, const lm::Field2D<std::uint32_t>& n) {
         lm::Field2D<double> surface = ground;

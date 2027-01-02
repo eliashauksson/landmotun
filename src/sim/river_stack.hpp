@@ -30,6 +30,7 @@
 #include <span>
 #include <vector>
 
+#include "core/field2d.hpp"
 #include "core/parallel.hpp"
 #include "sim/flow.hpp"
 
@@ -44,7 +45,7 @@ struct RiverTaskSizes {
 class RiverStack {
 public:
     // named: one value per cell, 1 for the cells that are active of themselves, else 0.
-    RiverStack(const FlowRouting& routing, std::vector<std::uint8_t> named,
+    RiverStack(const FlowRouting& routing, RawVector<std::uint8_t> named,
                const RiverTaskSizes& sizes = {});
 
     // THE ACTIVE CELLS, in the stack's order. `at` below is a place in it.
@@ -146,7 +147,7 @@ private:
     void split(const FlowRouting& routing, std::size_t begin, std::size_t end,
                const RiverTaskSizes& sizes);
 
-    std::vector<std::uint8_t> active_;
+    RawVector<std::uint8_t> active_;
     std::vector<std::uint32_t> cells_;
     std::vector<std::uint32_t> trunk_;  // places of the trunk cells, increasing
     std::vector<Task> tasks_;

@@ -118,7 +118,7 @@ struct FloorLaw {
 struct FloorCells {
     static constexpr std::uint32_t none = 0xffffffff;
     // Of each cell under a floor, given back or not. Empty if no floor is wider than a cell.
-    std::vector<std::uint32_t> owner;
+    RawVector<std::uint32_t> owner;
     std::size_t covered = 0;
 };
 

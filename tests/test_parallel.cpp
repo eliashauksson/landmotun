@@ -562,13 +562,13 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
     const lm::Field2D<double> sediment(ground.nx(), ground.ny(), ground.dx());
     struct Eroded {
         lm::ErosionReport report;
-        std::vector<double> q_in;
+        lm::RawVector<double> q_in;
         lm::Field2D<double> surface;
         lm::LakeGroups lakes;
     };
     const auto erode = [&](const lm::FlowRouting& routing, double g) {
         lm::Field2D<double> surface = ground;
-        std::vector<double> q_in;
+        lm::RawVector<double> q_in;
         lm::LakeGroups lakes = lm::find_lake_groups(ground, water.fill, routing,
                                                     lm::CellRise(0.0, {}, water.fill));
         std::ranges::fill(lakes.river, 7.0);  // what an earlier erosion left must not count
@@ -634,7 +634,7 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         const Eroded first = erode(whole, g);
         const lm::ErosionReport& expected = first.report;
         const auto [walked_q, walked_rounding_m3] = one_walk(first);
-        CHECK(first.q_in == walked_q);
+        CHECK(std::ranges::equal(first.q_in, walked_q));
         CHECK(std::abs(expected.rounding_m3 - walked_rounding_m3) <=
               4.0 * lm::half_spacing(walked_rounding_m3));
         if (g > 0.0) {
@@ -663,7 +663,7 @@ TEST_CASE("parallel: a step with gravel is the same however the river trees are 
     whole.stack_cuts.clear();
     // Every dry cell is a river cell. The whole stack is then one run of trees that is split
     // into tasks and a trunk, and with each tree on its own none is.
-    const std::vector<std::uint8_t> river(ground.size(), 1);
+    const lm::RawVector<std::uint8_t> river(ground.size(), 1);
     const lm::detail::RiverStack split(whole, river);
     const lm::detail::RiverStack unsplit(every_tree, river);
     REQUIRE(whole.pieces() == 1);
@@ -679,7 +679,7 @@ TEST_CASE("parallel: a step with gravel is the same however the river trees are 
     }
     struct Eroded {
         lm::ErosionReport report;
-        std::vector<double> q_in;
+        lm::RawVector<double> q_in;
         std::vector<double> rock_cut;
         lm::Field2D<double> surface;
         lm::LakeGroups lakes;
@@ -724,7 +724,7 @@ TEST_CASE("a lake that no river reaches keeps nothing of an earlier erosion", "[
                                                 lm::CellRise(0.0, {}, water.fill));
     std::ranges::fill(lakes.river, -7.0);
     lm::Field2D<double> surface = ground;
-    std::vector<double> q_in;
+    lm::RawVector<double> q_in;
     lm::erode_and_deposit(surface, ground, lm::Field2D<double>(ground.nx(), ground.ny(), ground.dx()),
                           water.fill, water.routing, water.drainage.area_m2,
                           water.drainage.upstream_cells,

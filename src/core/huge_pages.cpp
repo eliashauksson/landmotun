@@ -13,6 +13,9 @@
 // memory is in too small pieces), the block works as any other. Nothing but time
 // depends on it.
 //
+// A large block that is freed may be kept for the next request (KEPT BLOCKS,
+// core/kept_blocks.hpp).
+//
 // The array and nothrow forms of new and delete are not replaced: the standard
 // library's call these. Its aligned forms use aligned_alloc and free themselves.
 //
@@ -25,7 +28,10 @@
 #include <memory>
 #include <new>
 
+#include <malloc.h>
 #include <sys/mman.h>
+
+#include "core/kept_blocks.hpp"
 
 namespace {
 
@@ -41,16 +47,33 @@ void ask_for_huge_pages(void* block, std::size_t size) {
 }  // namespace
 
 void* operator new(std::size_t size) {
-    void* const block = std::malloc(size > 0 ? size : 1);
+    const bool large = size >= huge_block_bytes;
+    if (large && lm::detail::keepers > 0) {
+        if (void* const kept = lm::detail::take_kept_block(size)) {
+            return kept;
+        }
+    }
+    void* block = std::malloc(size > 0 ? size : 1);
+    if (block == nullptr && lm::detail::free_kept_blocks()) {
+        block = std::malloc(size > 0 ? size : 1);
+    }
     if (block == nullptr) {
         throw std::bad_alloc();
     }
-    if (size >= huge_block_bytes) {
+    if (large) {
         ask_for_huge_pages(block, size);
     }
     return block;
 }
 
-void operator delete(void* block) noexcept { std::free(block); }
+void operator delete(void* block) noexcept {
+    if (block != nullptr && lm::detail::keepers > 0) {
+        const std::size_t size = malloc_usable_size(block);
+        if (size >= huge_block_bytes && lm::detail::keep_block(block, size)) {
+            return;
+        }
+    }
+    std::free(block);
+}
 
-void operator delete(void* block, std::size_t) noexcept { std::free(block); }
+void operator delete(void* block, std::size_t) noexcept { operator delete(block); }

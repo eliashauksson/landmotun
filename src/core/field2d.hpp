@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -29,6 +30,21 @@ struct RawAllocator : std::allocator<T> {
 };
 
 }  // namespace detail
+
+// For large arrays that aren't a Field2D: resize(n) leaves new values as they are in memory,
+// so write them before reading them.
+template <typename T>
+using RawVector = std::vector<T, detail::RawAllocator<T>>;
+
+// Gives the vector n values, all equal to value, on all threads.
+template <typename T>
+void fill_values(RawVector<T>& values, std::size_t n, const T& value) {
+    values.clear();  // nothing to copy if it has to move
+    values.resize(n);
+    parallel_for(n, std::size_t{1} << 18, [&](std::size_t begin, std::size_t end) {
+        std::fill(values.data() + begin, values.data() + end, value);
+    });
+}
 
 // A 2D grid of square cells, stored row-major.
 //
@@ -163,7 +179,7 @@ private:
         parallel_for(data_.size(), std::size_t{1} << 18, body);
     }
 
-    using Values = std::vector<T, detail::RawAllocator<T>>;
+    using Values = RawVector<T>;
 
     void copy_from(const Values& values) {
         data_.resize(values.size());

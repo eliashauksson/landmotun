@@ -89,7 +89,7 @@ FloorCells cover_floors(const Field2D<double>& width_m, const DepressionFill& fi
     });
     for (const std::uint32_t c : wide) {
         if (out.owner.empty()) {
-            out.owner.assign(area.size(), FloorCells::none);
+            fill_values(out.owner, area.size(), FloorCells::none);
         }
         const Link link(routing, c);
         const double half = widths[c] / 2.0 / dx;

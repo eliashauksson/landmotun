@@ -1,0 +1,124 @@
+// KEPT BLOCKS (core/kept_blocks.hpp), where this build links the operator new that uses them.
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/kept_blocks.hpp"
+
+namespace {
+
+constexpr std::size_t mib = std::size_t{1} << 20;
+
+// Asks for a block, frees it, and returns where it was.
+std::uintptr_t freed_block(std::size_t size) {
+    void* const block = ::operator new(size);
+    const auto at = reinterpret_cast<std::uintptr_t>(block);
+    ::operator delete(block, size);
+    return at;
+}
+
+std::uintptr_t place_of(const void* block) { return reinterpret_cast<std::uintptr_t>(block); }
+
+}  // namespace
+
+TEST_CASE("a large block is kept for the next request that it fits", "[core]") {
+#ifdef LM_HUGE_PAGES
+    // Far above every size that the system's allocator itself holds back (32 MiB).
+    constexpr std::size_t size = 64 * mib;
+    std::optional<lm::KeepBlocks> keep(std::in_place, 1024 * mib);
+    const std::uintptr_t first = freed_block(size);
+    REQUIRE(lm::KeepBlocks::kept_bytes() >= size);
+
+    // Too large a request, one that would waste over an eighth, and a small one.
+    std::vector<void*> others;
+    for (const std::size_t other : {size + 8 * mib, size / 9 * 7, std::size_t{100}}) {
+        others.push_back(::operator new(other));
+        CHECK(place_of(others.back()) != first);
+    }
+    CHECK(lm::KeepBlocks::kept_bytes() >= size);
+    void* const again = ::operator new(size - size / 16);
+    CHECK(place_of(again) == first);
+    CHECK(lm::KeepBlocks::kept_bytes() == 0);
+    ::operator delete(again);
+    for (void* const other : others) {
+        ::operator delete(other);
+    }
+
+    // Of two that fit, the smaller.
+    void* const larger = ::operator new(size + 2 * mib);
+    void* const smaller = ::operator new(size + mib);
+    const std::uintptr_t place = place_of(smaller);
+    lm::detail::free_kept_blocks();
+    ::operator delete(larger);
+    ::operator delete(smaller);
+    void* const fitting = ::operator new(size);
+    CHECK(place_of(fitting) == place);
+    ::operator delete(fitting);
+    keep.reset();
+    CHECK(lm::KeepBlocks::kept_bytes() == 0);
+#else
+    SKIP("this build keeps the system's operator new");
+#endif
+}
+
+TEST_CASE("a kept block goes after a step that doesn't ask for it", "[core]") {
+#ifdef LM_HUGE_PAGES
+    constexpr std::size_t size = 64 * mib;
+    const lm::KeepBlocks keep(1024 * mib);
+    lm::KeepBlocks::next_step();
+    freed_block(size);
+    lm::KeepBlocks::next_step();
+    CHECK(lm::KeepBlocks::kept_bytes() >= size);
+    freed_block(size);  // asked for, so its step begins again
+    lm::KeepBlocks::next_step();
+    CHECK(lm::KeepBlocks::kept_bytes() >= size);
+    lm::KeepBlocks::next_step();
+    CHECK(lm::KeepBlocks::kept_bytes() == 0);
+#else
+    SKIP("this build keeps the system's operator new");
+#endif
+}
+
+TEST_CASE("no more is kept than the keeper allows", "[core]") {
+#ifdef LM_HUGE_PAGES
+    std::optional<lm::KeepBlocks> larger(std::in_place, 200 * mib);
+    const lm::KeepBlocks smaller(100 * mib);  // the larger limit holds
+    std::vector<void*> held;
+    for (const std::size_t size : {80 * mib, 110 * mib, 40 * mib}) {
+        held.push_back(::operator new(size));
+    }
+    ::operator delete(held[0]);
+    ::operator delete(held[1]);
+    const std::size_t two = lm::KeepBlocks::kept_bytes();
+    CHECK((two >= 190 * mib && two <= 200 * mib));
+    ::operator delete(held[2]);  // would be 230
+    CHECK(lm::KeepBlocks::kept_bytes() == two);
+    // What is taken again makes room.
+    held[0] = ::operator new(80 * mib);
+    CHECK(lm::KeepBlocks::kept_bytes() < two - 79 * mib);
+    freed_block(40 * mib);
+    CHECK(lm::KeepBlocks::kept_bytes() >= 150 * mib);
+    ::operator delete(held[0]);
+#else
+    SKIP("this build keeps the system's operator new");
+#endif
+}
+
+TEST_CASE("blocks are kept only while somebody asks for it", "[core]") {
+    freed_block(64 * mib);
+    CHECK(lm::KeepBlocks::kept_bytes() == 0);
+    std::optional<lm::KeepBlocks> outer(std::in_place, 1024 * mib);
+    {
+        const lm::KeepBlocks inner(1024 * mib);
+        freed_block(64 * mib);
+    }
+#ifdef LM_HUGE_PAGES
+    CHECK(lm::KeepBlocks::kept_bytes() >= 64 * mib);  // the outer one still lives
+#endif
+    outer.reset();
+    CHECK(lm::KeepBlocks::kept_bytes() == 0);
+}

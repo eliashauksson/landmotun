@@ -30,7 +30,7 @@ const lm::BoundaryConfig ends_outlet{EdgeKind::outlet, EdgeKind::outlet, EdgeKin
 lm::DiffusionReport diffuse(lm::Field2D<double>& z, const lm::BoundaryConfig& boundary,
                             double d_dt_m2) {
     const lm::DepressionFill fill = lm::fill_depressions(z, boundary);
-    std::vector<double> old;
+    lm::RawVector<double> old;
     return lm::diffuse_hillslope(z, fill, d_dt_m2, old);
 }
 
@@ -256,7 +256,7 @@ TEST_CASE("a symmetric start stays symmetric bit for bit", "[sim][diffusion]") {
     const lm::Field2D<double> start = world.bedrock;
     REQUIRE(lm::summarise_lakes(lm::fill_depressions(start, all_outlet)).cells > 0);
     const double d_dt_m2 = 0.7 * start.dx() * start.dx();  // several substeps
-    std::vector<double> space;
+    lm::RawVector<double> space;
     for (int step = 0; step < 20; ++step) {
         const lm::DepressionFill fill = lm::fill_depressions(world.bedrock, all_outlet);
         const lm::DiffusionReport report =
@@ -349,7 +349,7 @@ TEST_CASE("diffuse_hillslope refuses a fill of another grid", "[sim][diffusion]"
     lm::Field2D<double> z(8, 6, 100.0);
     lm::Field2D<double> other(6, 8, 100.0);
     const lm::DepressionFill fill = lm::fill_depressions(other, all_outlet);
-    std::vector<double> old;
+    lm::RawVector<double> old;
     CHECK_THROWS_AS(lm::diffuse_hillslope(z, fill, 1.0, old), std::invalid_argument);
 }
 
@@ -370,7 +370,7 @@ TEST_CASE("the edge that a step makes beforehand has room for every contact", "[
     };
     const auto creep = [&](lm::CreepEdge* edge) {
         Crept crept{start, std::vector<double>(river.size(), 0.0), {}};
-        std::vector<double> old;
+        lm::RawVector<double> old;
         lm::HandOver over{river, crept.handed};
         crept.report = lm::diffuse_hillslope(crept.ground, fill, d_dt_m2, old, nullptr, nullptr,
                                              &over, edge);

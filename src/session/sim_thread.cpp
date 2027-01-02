@@ -197,6 +197,10 @@ void SimThread::work() {
                 }
             }
             take_step(lock);
+        } else if (keep_) {
+            lock.unlock();  // the system takes a while
+            keep_.reset();
+            lock.lock();
         } else {
             waiting_ = true;
             wake_.wait(lock);
@@ -287,6 +291,8 @@ void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
 void SimThread::take_step(std::unique_lock<std::mutex>& lock) {
     if (single_steps_ > 0) {
         --single_steps_;
+    } else if (!keep_) {
+        keep_.emplace(kept_bytes_per_cell * world_->bedrock.size());
     }
     RunSettings settings;
     std::vector<Command> changes;

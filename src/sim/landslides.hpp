@@ -117,16 +117,16 @@ inline constexpr double landslide_trace_m = 1e-6;      // see RUNOUT
 struct LandslideSpace {
     explicit LandslideSpace(std::size_t cells = 0);
 
-    // One value per cell.
-    std::vector<double> value;  // the ground, or the water surface of sea and lakes
+    // One value per cell. None is set here: the stage writes each before it reads it.
+    RawVector<double> value;  // the ground, or the water surface of sea and lakes
     // F of the candidates; of a lowered cell, its value before the cut.
-    std::vector<double> target;
+    RawVector<double> target;
     // Of a lowered cell its cut; then, of a free cell that something reached, what
     // it keeps (the runout) or gets (a sweep).
-    std::vector<double> cut;
-    std::vector<double> out;           // what a cell passes on, 0 for others
-    std::vector<double> total_weight;  // of a cell that passes on: its shares' sum
-    std::vector<std::uint8_t> mark;
+    RawVector<double> cut;
+    RawVector<double> out;           // what a cell passes on, 0 for others
+    RawVector<double> total_weight;  // of a cell that passes on: its shares' sum
+    RawVector<std::uint8_t> mark;
 
     std::vector<std::uint32_t> candidates;
     std::vector<std::uint32_t> lowered;

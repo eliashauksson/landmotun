@@ -16,6 +16,7 @@
 
 #include "core/field2d.hpp"
 #include "core/ledger.hpp"
+#include "core/parallel.hpp"
 #include "core/rng.hpp"
 #include "sim/channels.hpp"
 #include "sim/depressions.hpp"
@@ -82,7 +83,7 @@ struct Pond {
         const lm::FlowRouting routing = lm::route_flow(ground, fill);
         groups = lm::find_lake_groups(ground, fill, routing, lm::CellRise(0.0, {}, fill));
         REQUIRE(groups.exit.size() == 1);
-        space.marks.assign(ground.size(), 0);
+        lm::fill_values(space.marks, ground.size(), std::uint16_t{0});
         lm::make_room_for_fans(groups, space);
     }
     std::size_t cell(int i, int j) const { return bedrock.index(i, j); }
@@ -629,7 +630,7 @@ TEST_CASE("INFLOW adds up to what each lake took while it has room", "[sim][lake
                                                 lm::CellRise(0.0, {}, water.fill));
     const lm::ErosionLaw law{.k_dt = 1e-3, .m = 0.5, .g = 1.0, .k_dt_sediment = 1e-3,
                              .g_sediment = 1.0, .handed = handed};
-    std::vector<double> q_in;
+    lm::RawVector<double> q_in;
     const auto erode = [&] {
         Field2D<double> surface = start;
         lm::erode_and_deposit(surface, start, world.sediment, water.fill, water.routing,
@@ -679,7 +680,7 @@ TEST_CASE("a lake that spills into another lake brings it its rest", "[sim][lake
         handed[c] = 100.0;
     }
     Field2D<double> surface = start;
-    std::vector<double> q_in;
+    lm::RawVector<double> q_in;
     lm::erode_and_deposit(surface, start, world.sediment, water.fill, water.routing,
                           water.drainage.area_m2, water.drainage.upstream_cells,
                           {.k_dt = 0.0, .m = 0.5, .k_dt_sediment = 0.0, .g_sediment = 0.0,
@@ -692,6 +693,142 @@ TEST_CASE("a lake that spills into another lake brings it its rest", "[sim][lake
     }
     CHECK(upper == 300.0);
     CHECK(lower == 300.0 - 3.0 * 20.0);  // the upper lakes keep their 20 m each
+}
+
+TEST_CASE("lakes get their groups in the stack's order, however it is cut", "[sim][lakes]") {
+    // Rough ground full of pits, at all heights, that drains to every edge.
+    constexpr int cells = 160;
+    Field2D<double> ground(cells, cells, 100.0);
+    for (std::size_t c = 0; c < ground.size(); ++c) {
+        ground.values()[c] = 50.0 * lm::u64_to_unit_double(lm::splitmix64_mix(c + 1));
+    }
+    const lm::DepressionFill fill = lm::fill_depressions(ground, all_outlet, -1.0);
+    const lm::FlowRouting routing = lm::route_flow(ground, fill);
+    REQUIRE(routing.pieces() > 1);
+    const lm::LakeGroups groups =
+        lm::find_lake_groups(ground, fill, routing, lm::CellRise(0.0, {}, fill));
+
+    // The definition: a cell's group is that of the first cell down its way that is no lake
+    // cell, and the groups are in the order in which the stack first meets one of their cells.
+    const auto depth = fill.lake_depth.values();
+    const auto exit_of = [&](std::uint32_t c) {
+        while (depth[c] > 0.0) {
+            c = routing.receiver.values()[c];
+        }
+        return c;
+    };
+    std::vector<std::uint32_t> exits;
+    std::vector<std::uint32_t> first_at;
+    std::vector<std::int32_t> slot(ground.size(), lm::LakeGroups::none);
+    std::vector<int> ways_in(ground.size(), 0);  // lake cells that drain straight to an exit
+    for (std::size_t at = 0; at < routing.stack.size(); ++at) {
+        const std::uint32_t c = routing.stack[at];
+        if (!(depth[c] > 0.0)) {
+            continue;
+        }
+        const std::uint32_t exit = exit_of(c);
+        ways_in[exit] += routing.receiver.values()[c] == exit ? 1 : 0;
+        if (slot[exit] == lm::LakeGroups::none) {
+            slot[exit] = -2 - static_cast<std::int32_t>(exits.size());
+            exits.push_back(exit);
+            first_at.push_back(static_cast<std::uint32_t>(at));
+        }
+        slot[c] = -2 - slot[exit];
+    }
+    REQUIRE(exits.size() > 500);
+    REQUIRE(std::ranges::any_of(ways_in, [](int ways) { return ways > 1; }));
+    CHECK(groups.exit == exits);
+    CHECK(groups.first_at == first_at);
+    CHECK(std::ranges::equal(groups.slot, slot));
+}
+
+TEST_CASE("the fans of many lakes are those of each lake alone", "[sim][lakes]") {
+    // Lakes of 3 x 3 to 8 x 8 cells in a grid, each with several rivers; neighbours share a
+    // wall one cell thick.
+    constexpr int cells = 181;
+    Field2D<double> ground(cells, cells, 100.0);
+    const auto random = [](std::size_t c, std::uint64_t salt) {
+        return lm::u64_to_unit_double(lm::splitmix64_mix(c + salt));
+    };
+    for (int j = 0; j < cells; ++j) {
+        for (int i = 0; i < cells; ++i) {
+            const std::size_t lake = ground.index(i / 9, j / 9);
+            const int size = 3 + static_cast<int>(6.0 * random(lake, 7));
+            const bool water = i % 9 > 0 && i % 9 <= size && j % 9 > 0 && j % 9 <= size;
+            ground(i, j) = water ? 100.0 - 20.0 * random(ground.index(i, j), 8) : 120.0 + i;
+        }
+    }
+    const lm::DepressionFill fill = lm::fill_depressions(ground, all_outlet);
+    const lm::FlowRouting routing = lm::route_flow(ground, fill);
+    lm::LakeGroups start =
+        lm::find_lake_groups(ground, fill, routing, lm::CellRise(0.0, {}, fill));
+    REQUIRE(start.exit.size() > 300);
+    lm::FanSpace space;
+    lm::fill_values(space.marks, ground.size(), std::uint16_t{0});
+    lm::make_room_for_fans(start, space);
+    for (std::size_t k = 0; k < start.cells.size(); ++k) {
+        const auto g = static_cast<std::size_t>(start.slot[start.cells[k]]);
+        if (random(k, 9) < 0.2) {
+            start.inflow[k] = 0.05 * start.capacity[g] * random(k, 10);
+            start.river[g] += start.inflow[k];
+        }
+    }
+    const lm::LakeFanLaw law{topset, foreset, space};
+    const Field2D<double> none(cells, cells, 100.0);
+
+    Field2D<double> expected = none;
+    double kept_m3 = 0.0;
+    for (std::size_t g = 0; g < start.exit.size(); ++g) {
+        lm::LakeGroups one = start;
+        for (std::size_t other = 0; other < one.river.size(); ++other) {
+            one.river[other] = other == g ? start.river[g] : 0.0;
+        }
+        kept_m3 += lm::fill_lakes(one, ground, expected, &law).river_m3;
+    }
+    for (const unsigned threads : {1u, 4u}) {
+        CAPTURE(threads);
+        lm::set_thread_count(threads);
+        lm::LakeGroups all = start;
+        Field2D<double> sediment = none;
+        const lm::LakeFill result = lm::fill_lakes(all, ground, sediment, &law);
+        lm::set_thread_count(0);
+        CHECK(std::ranges::equal(sediment.values(), expected.values()));
+        CHECK(std::abs(result.river_m3 - kept_m3) <= 1e-9 * kept_m3);
+        CHECK(std::ranges::all_of(space.marks, [](std::uint16_t mark) { return mark == 0; }));
+    }
+}
+
+TEST_CASE("a fan in a lake that needs more room than the others share is built too",
+          "[sim][lakes]") {
+    // Of the 88804 cells, 30 m deep, the fan covers most.
+    constexpr int cells = 300;
+    Pond pond(square_pond(cells, 100.0, 30.0));
+    const std::size_t large = pond.cell(150, 150);
+    const std::size_t small = pond.cell(20, 20);
+    pond.enter(large, 2'500'000.0);
+    pond.enter(small, 200.0);
+    const double brought = 2'500'200.0;
+
+    Field2D<double> expected = pond.sediment;
+    const lm::DeltaConfig shape{topset, foreset, 0.0, 1.0};
+    lm::FanTotals totals;
+    lm::FanSpace space;
+    lm::fill_values(space.marks, expected.size(), std::uint16_t{0});
+    space.fit(expected.size());
+    lm::Fan fan(pond.groups.slot, 0, pond_level, shape, pond.bedrock, expected, space);
+    REQUIRE(fan.place(static_cast<std::uint32_t>(large), 2'500'000.0, totals));
+    REQUIRE(std::ranges::count_if(expected.values(), [](double s) { return s > 0.0; }) >
+            static_cast<std::ptrdiff_t>(lm::FanSpace::lane_cells));
+    REQUIRE(fan.place(static_cast<std::uint32_t>(small), 200.0, totals));
+
+    pond.fill_up();
+    double largest_gap = 0.0;
+    for (std::size_t c = 0; c < expected.size(); ++c) {
+        largest_gap = std::max(largest_gap,
+                               std::abs(pond.sediment.values()[c] - expected.values()[c]));
+    }
+    CHECK(largest_gap <= 1e-9);
+    CHECK(std::abs(pond.gained_m() - brought) <= 1e-5);
 }
 
 TEST_CASE("fans in lakes need an inflow and their working space", "[sim][lakes]") {

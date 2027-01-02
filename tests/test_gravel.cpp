@@ -384,7 +384,7 @@ TEST_CASE("a law with a gravel cover that lacks what it needs is refused before 
         const lm::Field2D<double> bare(ground.nx(), ground.ny(), ground.dx());
         lm::Field2D<double> risen = ground;
         risen.values()[5] += 1.0;
-        std::vector<double> q_in;
+        lm::RawVector<double> q_in;
         lm::LakeGroups no_lakes;
         lm::erode_and_deposit(surface, risen, bare, water.fill, water.routing,
                               water.drainage.area_m2, water.drainage.upstream_cells, law, q_in,

@@ -1,0 +1,57 @@
+#pragma once
+
+// KEPT BLOCKS (speed step 3e). A step asks for the same large arrays as the step before it and
+// frees them at its end. The system then takes the memory back, and has to clear all of it
+// again for the next step. So while a KeepBlocks lives, a large block that is freed is kept
+// and given to the next request that it fits.
+//
+// It works through the programs' operator new and delete (core/huge_pages.cpp), so for every
+// large array and on every thread. Where a build doesn't link them, nothing is ever kept.
+// Nothing but time and memory depends on it: a block comes back with what its last owner left
+// in it, as any block of operator new may.
+//
+// What is kept is bounded twice: next_step frees every block that the step before did not ask
+// for, and a block that would bring the whole above the keeper's limit is freed as ever. The
+// limit of a run, kept_bytes_per_cell, holds most of the gain: of a 4096 x 4096 step without
+// keeping, 3.45 s, it takes LIMITED, and no limit takes FREE, for 11 and 19 % more memory.
+
+#include <atomic>
+#include <cstddef>
+
+namespace lm {
+
+// Eight arrays of doubles on the map's grid.
+inline constexpr std::size_t kept_bytes_per_cell = 64;
+
+class KeepBlocks {
+public:
+    // Of several that live at once the largest limit holds.
+    explicit KeepBlocks(std::size_t most_bytes);
+    // The last one to go frees all that is kept.
+    ~KeepBlocks();
+    KeepBlocks(const KeepBlocks&) = delete;
+    KeepBlocks& operator=(const KeepBlocks&) = delete;
+
+    // Marks the start of a step. Does nothing if nothing is kept.
+    static void next_step();
+
+    // Of all kept blocks, for tests.
+    static std::size_t kept_bytes();
+};
+
+namespace detail {
+
+// How many KeepBlocks live.
+inline constinit std::atomic<int> keepers = 0;
+
+// A kept block of at least size bytes, but not of much more, or null.
+void* take_kept_block(std::size_t size) noexcept;
+// Keeps a block of malloc with room for size bytes. Returns false if it is the caller's to
+// free.
+bool keep_block(void* block, std::size_t size) noexcept;
+// Frees all that is kept. Returns whether there was any.
+bool free_kept_blocks() noexcept;
+
+}  // namespace detail
+
+}  // namespace lm

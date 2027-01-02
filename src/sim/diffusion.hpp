@@ -119,7 +119,7 @@ struct CreepEdge {
 // rejects. Heights must be small enough that four times the largest of them is
 // finite; advance checks that.
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
-                                  double d_dt_m2, std::vector<double>& old,
+                                  double d_dt_m2, RawVector<double>& old,
                                   LakeGroups* lakes = nullptr, RiverMouths* mouths = nullptr,
                                   HandOver* hand_over = nullptr, CreepEdge* edge = nullptr);
 

@@ -64,6 +64,7 @@
 #include <vector>
 
 #include "core/config.hpp"
+#include "core/kept_blocks.hpp"
 #include "detail/tile_cache.hpp"
 #include "session/map_data.hpp"
 #include "sim/commands.hpp"
@@ -219,6 +220,8 @@ private:
 
     // The worker's alone.
     std::optional<World> world_;
+    // While the world plays; a pause gives the memory back.
+    std::optional<KeepBlocks> keep_;
     // The water of the world's ground as it is now, from its last picture, for
     // the next step, which uses it only while the sea stands still.
     std::shared_ptr<const GroundWater> water_;

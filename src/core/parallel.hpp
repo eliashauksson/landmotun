@@ -8,9 +8,10 @@
 //   - The chunks depend on the count and grain, or on the data (the pieces of
 //     the stack, sim/flow.hpp), never on the number of threads.
 //   - Each output value is written by one chunk only, and no chunk reads what
-//     another writes. One exception: mark_downstream (sim/river_stack.cpp), whose
-//     chunks set the same marks, through atomics; the marks at the end are the same in
-//     any order.
+//     another writes. Two exceptions, both through atomics: mark_downstream
+//     (sim/river_stack.cpp), whose chunks set the same marks, which at the end are the
+//     same in any order; and the marks of fans (SIDE BY SIDE, sim/fan.hpp), where each
+//     lane has a bit of its own and reads no other.
 //   - No sum is built up across chunks: a floating-point sum depends on its
 //     order. What moves rock or water is added up in one thread, in the serial order.
 //     What is only reported may be added up in blocks of cells, whose sums are then

@@ -32,7 +32,7 @@ void erode_without_settling() {
     area.fill(1.0);
     lm::Field2D<std::uint32_t> cells(200, 3, 100.0);
     cells.fill(1);
-    std::vector<double> q_in;
+    lm::RawVector<double> q_in;
     lm::LakeGroups no_lakes;
     lm::Field2D<double> surface = ground;
     const lm::ErosionLaw law{.k_dt = 100.0, .m = 0.0, .n = 1.0, .g = 10.0,

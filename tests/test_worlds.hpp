@@ -241,7 +241,7 @@ inline lm::ErosionReport erode_without_deposition(lm::Field2D<double>& surface,
     // With g = 0 the counts only divide 0.
     lm::Field2D<std::uint32_t> upstream_cells(surface.nx(), surface.ny(), surface.dx());
     upstream_cells.fill(1);
-    std::vector<double> q_in;
+    lm::RawVector<double> q_in;
     lm::LakeGroups no_lakes;  // lake cells pass everything on
     const lm::Field2D<double> no_sediment(surface.nx(), surface.ny(), surface.dx());
     return lm::erode_and_deposit(surface, after_uplift, no_sediment, fill, routing, area_m2,

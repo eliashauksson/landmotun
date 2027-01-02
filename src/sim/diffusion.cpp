@@ -81,7 +81,7 @@ CreepEdge::CreepEdge(const DepressionFill& fill, std::span<const std::uint8_t> r
 }
 
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
-                                  double d_dt_m2, std::vector<double>& old,
+                                  double d_dt_m2, RawVector<double>& old,
                                   LakeGroups* lakes, RiverMouths* mouths,
                                   HandOver* hand_over, CreepEdge* edge) {
     const auto same_grid = [&ground](const auto& field) {

@@ -30,6 +30,7 @@ add_executable(lm_tests
     test_hash.cpp
     test_heights.cpp
     test_huge_pages.cpp
+    test_kept_blocks.cpp
     test_hillshade.cpp
     test_ledger.cpp
     test_legend.cpp

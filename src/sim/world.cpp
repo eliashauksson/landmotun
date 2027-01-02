@@ -23,9 +23,7 @@ Field2D<double> World::elevation() const {
     Field2D<double> surface = bedrock;
     const auto out = surface.values();
     const auto loose = sediment.values();
-    for (std::size_t k = 0; k < out.size(); ++k) {
-        out[k] += loose[k];
-    }
+    detail::each_cell(out.size(), [&](std::size_t k) { out[k] += loose[k]; });
     return surface;
 }
 

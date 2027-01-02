@@ -461,7 +461,8 @@ private:
     void pack() {
         const auto cells = rivers_.cells();
         const auto receiver = p_.routing.receiver.values();
-        std::vector<std::uint32_t> place(p_.h.size());
+        RawVector<std::uint32_t> place;
+        fill_values(place, p_.h.size(), std::uint32_t{0});
         detail::each_cell(cells.size(), [&](std::size_t at) {
             place[cells[at]] = static_cast<std::uint32_t>(at);
         });
@@ -738,7 +739,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                                 const FlowRouting& routing,
                                 const Field2D<double>& area_m2,
                                 const Field2D<std::uint32_t>& upstream_cells,
-                                const ErosionLaw& law, std::vector<double>& q_in,
+                                const ErosionLaw& law, RawVector<double>& q_in,
                                 LakeGroups& lakes,
                                 std::span<const std::uint8_t> river_cells) {
     check_inputs(surface, after_uplift, sediment, fill, routing, area_m2, upstream_cells, law,
@@ -760,7 +761,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                     layers_of(law),
                     river_cells,
                     {}};
-    std::vector<std::uint8_t> named(surface.size());
+    RawVector<std::uint8_t> named(surface.size());
     parallel_for(surface.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
         for (std::size_t c = begin; c < end; ++c) {
             const bool stays = problem.stays(c);

@@ -53,12 +53,12 @@ struct PreparedStep {
     Field2D<double> after_uplift;  // only if erosion runs; then what PASSING DOWN takes
                                    // (with THE LOAD made only by hillsides_first)
     Field2D<double> k_factor;      // only if landslides run on rock layers
-    std::vector<double> space;  // the erosion's q_in, then the diffusion's, then pass_down's
+    RawVector<double> space;  // the erosion's q_in, then the diffusion's, then pass_down's
     RiverCells river_cells;  // empty in a step that does not tell them apart
     bool carries_load = false;  // THE LOAD (sim/channels.hpp)
     std::optional<FloorLaw> floor_law;  // only in a step with VALLEY FLOORS (sim/floors.hpp)
     FloorCells floors;  // of that step; the covered ones are river cells in river_cells too
-    std::vector<double> rock_cut;  // m; only in A STEP WITH COVER (sim/erosion.hpp)
+    RawVector<double> rock_cut;  // m; only in A STEP WITH COVER (sim/erosion.hpp)
     std::optional<CreepEdge> creep_edge;  // only in rivers_first
     std::optional<PassingSpace> passing;  // only for PASSING DOWN
     LakeGroups lakes;              // empty unless ground can move, or no lake
@@ -465,13 +465,13 @@ void hillsides_first(World& world, PreparedStep& step, const CellRise& rise,
                      const ErosionConfig& erosion, const LandslideConfig& landslides,
                      StepReport& report, std::vector<Timing>& timings) {
     World moved;  // only its layers
-    std::vector<double> handed;
+    RawVector<double> handed;
     {
         const ScopedTimer timer("handover", timings);
         moved.bedrock = world.bedrock;
         moved.sediment = world.sediment;
         moved.geology = world.geology;
-        handed.resize(world.bedrock.size(), 0.0);
+        fill_values(handed, world.bedrock.size(), 0.0);
     }
     HandOver hand_over = start_hand_over(step, handed, report);
     {
@@ -487,7 +487,7 @@ void hillsides_first(World& world, PreparedStep& step, const CellRise& rise,
         step.surface = world.elevation();  // diffusion has used it
         step.after_uplift = step.surface;
         if (erosion.keeps_gravel()) {
-            step.rock_cut.resize(step.surface.size(), 0.0);
+            fill_values(step.rock_cut, step.surface.size(), 0.0);
         }
         solve_erosion(step, world, handed, rise, erosion, report);
     }

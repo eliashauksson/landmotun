@@ -188,7 +188,7 @@ struct FanSpace {
     // One per cell of the map, all 0 between fans. While fans are grown, bit l says that the
     // cell is queued by the fan of lane l, so lanes share bytes: they set them through
     // atomics. While fans are laid down, see alone_bit and raised_bit.
-    std::vector<std::uint16_t> marks;
+    RawVector<std::uint16_t> marks;
     static constexpr std::uint16_t alone_bit = 1;   // queued by the fan grown at its turn
     static constexpr std::uint16_t raised_bit = 2;  // raised by a fan of this batch
     FanLists alone;                                 // for a fan grown at its turn

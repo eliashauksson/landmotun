@@ -79,7 +79,7 @@ inline void Line::step(int steps, double g, double uplift,
     }
     const bool covered = gravel_scale_m > 0.0;
     std::vector<double> rock_cut(covered ? bedrock.size() : 0, 0.0);
-    std::vector<double> q_in;
+    lm::RawVector<double> q_in;
     lm::LakeGroups no_lakes;
     const double rise = uplift * dt_yr;
     const auto rock = bedrock.values();

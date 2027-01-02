@@ -35,8 +35,8 @@ lm::FlowRouting one_sided_routing() {
 }
 
 // About 1 in 50 cells.
-std::vector<std::uint8_t> some_cells(std::size_t count) {
-    std::vector<std::uint8_t> named(count, 0);
+lm::RawVector<std::uint8_t> some_cells(std::size_t count) {
+    lm::RawVector<std::uint8_t> named(count, 0);
     lm::Xoshiro256ss rng(5);
     for (std::uint8_t& one : named) {
         one = rng.uniform01() < 0.02 ? 1 : 0;
@@ -52,8 +52,8 @@ TEST_CASE("the active cells are the named ones and all downstream, in the stack'
           "[sim][erosion]") {
     const lm::FlowRouting routing = one_sided_routing();
     const auto receiver = routing.receiver.values();
-    const std::vector<std::uint8_t> named = some_cells(receiver.size());
-    std::vector<std::uint8_t> expected = named;
+    const lm::RawVector<std::uint8_t> named = some_cells(receiver.size());
+    lm::RawVector<std::uint8_t> expected = named;
     for (std::size_t s = routing.stack.size(); s > 0; --s) {
         const std::uint32_t c = routing.stack[s - 1];
         expected[receiver[c]] = expected[receiver[c]] != 0 || expected[c] != 0 ? 1 : 0;
@@ -76,15 +76,15 @@ TEST_CASE("the active cells are the named ones and all downstream, in the stack'
         }
         CHECK(wrong == 0);
     }
-    CHECK(RiverStack(routing, std::vector<std::uint8_t>(receiver.size(), 0)).cells().empty());
-    CHECK_THROWS_AS(RiverStack(routing, std::vector<std::uint8_t>(3, 1)), std::invalid_argument);
-    CHECK_THROWS_AS(RiverStack(routing, std::vector<std::uint8_t>(receiver.size(), 2)),
+    CHECK(RiverStack(routing, lm::RawVector<std::uint8_t>(receiver.size(), 0)).cells().empty());
+    CHECK_THROWS_AS(RiverStack(routing, lm::RawVector<std::uint8_t>(3, 1)), std::invalid_argument);
+    CHECK_THROWS_AS(RiverStack(routing, lm::RawVector<std::uint8_t>(receiver.size(), 2)),
                     std::invalid_argument);
 }
 
 TEST_CASE("a large river tree is cut into many tasks of like size", "[sim][erosion]") {
     const lm::FlowRouting routing = one_sided_routing();
-    const RiverStack rivers(routing, std::vector<std::uint8_t>(routing.stack.size(), 1), small);
+    const RiverStack rivers(routing, lm::RawVector<std::uint8_t>(routing.stack.size(), 1), small);
     std::vector<std::size_t> cells(rivers.parts(), 0);
     std::vector<std::atomic<int>> visits(rivers.cells().size());
     const auto count = [&](std::size_t part, std::size_t at, std::uint32_t c) {
@@ -108,7 +108,7 @@ TEST_CASE("a large river tree is cut into many tasks of like size", "[sim][erosi
 TEST_CASE("the walks along rivers give the bits of one walk along the stack", "[sim][erosion]") {
     const lm::FlowRouting routing = one_sided_routing();
     const auto receiver = routing.receiver.values();
-    const std::vector<std::uint8_t> named = some_cells(receiver.size());
+    const lm::RawVector<std::uint8_t> named = some_cells(receiver.size());
     std::vector<double> source(receiver.size(), 0.0);
     lm::Xoshiro256ss rng(9);
     for (std::size_t c = 0; c < source.size(); ++c) {
@@ -117,7 +117,7 @@ TEST_CASE("the walks along rivers give the bits of one walk along the stack", "[
         }
     }
     std::vector<double> flux = source;
-    std::vector<std::uint8_t> active = named;
+    lm::RawVector<std::uint8_t> active = named;
     for (std::size_t s = routing.stack.size(); s > 0; --s) {
         const std::uint32_t c = routing.stack[s - 1];
         if (receiver[c] != c) {

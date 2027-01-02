@@ -158,7 +158,7 @@ struct LakeGroups {
     // holds the index of its group (>= 0), an exit holds -2 - its group, any
     // other cell holds `none`.
     static constexpr std::int32_t none = -1;
-    std::vector<std::int32_t> slot;
+    RawVector<std::int32_t> slot;
 
     // One value per group.
     std::vector<std::uint32_t> exit;          // the exit cell

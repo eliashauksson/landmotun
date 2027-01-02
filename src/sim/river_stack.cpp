@@ -16,7 +16,7 @@ constexpr std::uint8_t heavy = 2;  // active, with more than branch_cells in its
 
 // Makes all cells downstream of an active cell active too. Two walks that meet at a cell
 // both stop only at one that another walk has marked, and that walk goes on from it.
-void mark_downstream(const FlowRouting& routing, std::vector<std::uint8_t>& marks) {
+void mark_downstream(const FlowRouting& routing, RawVector<std::uint8_t>& marks) {
     const auto receiver = routing.receiver.values();
     parallel_for(marks.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
         for (std::size_t c = begin; c < end; ++c) {
@@ -38,7 +38,7 @@ void mark_downstream(const FlowRouting& routing, std::vector<std::uint8_t>& mark
 
 }  // namespace
 
-RiverStack::RiverStack(const FlowRouting& routing, std::vector<std::uint8_t> named,
+RiverStack::RiverStack(const FlowRouting& routing, RawVector<std::uint8_t> named,
                        const RiverTaskSizes& sizes)
     : active_(std::move(named)) {
     if (active_.size() != routing.stack.size()) {

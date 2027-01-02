@@ -89,7 +89,7 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
         return groups;
     }
 
-    groups.slot.assign(ground.size(), LakeGroups::none);
+    fill_values(groups.slot, ground.size(), LakeGroups::none);
     number_groups(groups, fill, routing);
 
     // Room and capacity, in increasing cell index.
