@@ -1,0 +1,159 @@
+diff --git a/apps/landmotun/controls.cpp b/apps/landmotun/controls.cpp
+index 5352e9e..6829cb7 100644
+--- a/apps/landmotun/controls.cpp
++++ b/apps/landmotun/controls.cpp
+@@ -1,5 +1,6 @@
+ #include "controls.hpp"
+ 
++#include "render/parts.hpp"
+ #include <cstdint>
+ #include <cstdio>
+ #include <ctime>
+@@ -88,10 +89,12 @@ void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {
+ 
+ void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {
+     renderer.show();
++    lm::parts::done("show");
+     // A ground colour the new map lacks goes back to natural: a world without an uplift map or
+     // rock layers, or no room on the GPU.
+     renderer.set_ground_colour(renderer.drawn_layers().ground);
+     state.map = std::move(next);
++    lm::parts::done("old-map");
+ }
+ 
+ void report_error(ControlsState& state, std::string message) {
+diff --git a/apps/landmotun/run_controls.cpp b/apps/landmotun/run_controls.cpp
+index 8a80f48..a3d15ba 100644
+--- a/apps/landmotun/run_controls.cpp
++++ b/apps/landmotun/run_controls.cpp
+@@ -5,6 +5,7 @@
+ #include <stdexcept>
+ #include <string>
+ #include <utility>
++#include "render/parts.hpp"
+ 
+ #include "controls.hpp"
+ #include "core/timer.hpp"
+@@ -48,6 +49,7 @@ void record_picture(PictureStats& stats, const LastPicture& picture) {
+ // Sends the next part of a map's texels and tiles, and returns whether all are there.
+ bool send_part(Arriving& arriving, const FrameShare& share, lm::MapRenderer& renderer,
+                lm::TerrainRenderer& terrain, lm::MapTexels& texels, std::optional<lm::PictureDetail>* detail) {
++    lm::parts::start();
+     if (!arriving.begun) {
+         renderer.begin(std::move(texels));
+         if (detail != nullptr && *detail) {
+@@ -55,9 +57,14 @@ bool send_part(Arriving& arriving, const FrameShare& share, lm::MapRenderer& ren
+             terrain.begin(std::move((*detail)->tiles));
+         }
+         arriving.begun = true;
++        lm::parts::done("begin");
+     }
+-    return renderer.send(share.bytes) &&
+-           (detail == nullptr || !*detail || terrain.send(share.tiles));
++    const bool all = renderer.send(share.bytes);
++    lm::parts::done("map");
++    if (!all) return false;
++    const bool tiles = detail == nullptr || !*detail || terrain.send(share.tiles);
++    lm::parts::done("tiles");
++    return tiles;
+ }
+ 
+ // Goes on with the picture that arrives. Returns whether it is done with: shown, or refused.
+@@ -73,6 +80,7 @@ bool show_picture(ControlsState& state, lm::MapRenderer& renderer,
+             show_map(state, renderer, std::move(picture.map));
+             if (picture.detail) {
+                 terrain.adopt(renderer, std::move(picture.detail->cache));
++                lm::parts::done("adopt");
+             }
+         }
+     });
+@@ -158,7 +166,9 @@ bool go_on_arriving(ControlsState& state, lm::MapRenderer& renderer,
+         if (!show_picture(state, renderer, terrain, arriving)) {
+             return false;
+         }
++        lm::parts::done("rest");
+         arriving.picture.reset();
++        lm::parts::done("let-go");
+         arriving.begun = false;  // the new map is still to be
+     }
+     if (arriving.new_map) {
+diff --git a/apps/landmotun/run_times.cpp b/apps/landmotun/run_times.cpp
+index b0776b2..8cdd79c 100644
+--- a/apps/landmotun/run_times.cpp
++++ b/apps/landmotun/run_times.cpp
+@@ -1,5 +1,6 @@
+ #include "run_times.hpp"
+ 
++#include "render/parts.hpp"
+ #include <sys/resource.h>
+ 
+ #include <algorithm>
+@@ -71,12 +72,15 @@ void measure_run(const lm::Config& settings, const lm::MapData& data, lm::Viewpo
+         const std::size_t shown = stats.pictures;
+         const bool arriving = state.run.arriving.has_value();
+         apply_sim_update(state, map, terrain);
++        lm::parts::done("update");
+         update_camera(views, state.map, map, picture);
+         const lm::DetailSource source = lm::detail_of(state.map);
+         views.drawn = terrain.draw(map, views.camera, picture, views.exaggeration,
+                                    detail ? &source : nullptr, views.look);
+         state.sim.want_detail(wanted_detail(views, picture));
+         lm::finish_drawing();
++        lm::parts::done("draw");
++        if (arriving || state.run.arriving || stats.pictures > shown) lm::parts::print(1000.0 * lm::seconds_since(frame)); else lm::parts::line.clear();
+         const bool complete = stats.pictures > shown;
+         (arriving || state.run.arriving || complete ? arriving_ms : other_ms)
+             .push_back(1000.0 * lm::seconds_since(frame));
+diff --git a/src/render/map_view.cpp b/src/render/map_view.cpp
+index 475d6ce..26751ff 100644
+--- a/src/render/map_view.cpp
++++ b/src/render/map_view.cpp
+@@ -1,5 +1,6 @@
+ #include "render/map_view.hpp"
+ 
++#include "render/parts.hpp"
+ #include <glad/gl.h>
+ 
+ #include <algorithm>
+@@ -333,9 +334,11 @@ bool MapRenderer::colour_sent(std::size_t left) {
+                 return false;  // the smaller copies are made in a frame of their own
+             }
+         }
++        parts::done("colours");
+         if (next.map.colour != 0 && !finish_colour_texture(next.map.colour)) {
+             next.map.colour = 0;
+         }
++        parts::done("small-copies");
+     }
+     next.ready = true;
+     return true;
+diff --git a/src/render/parts.hpp b/src/render/parts.hpp
+new file mode 100644
+index 0000000..c36d1f1
+--- /dev/null
++++ b/src/render/parts.hpp
+@@ -0,0 +1,24 @@
++#pragma once
++// For measuring only: what each frame that brings a picture spends its time on, in ms, with the
++// card waited for after each part.
++#include <chrono>
++#include <cstdio>
++#include <string>
++#include "render/gl_context.hpp"
++namespace lm::parts {
++inline std::string line;
++inline std::chrono::steady_clock::time_point last;
++inline void start() { lm::finish_drawing(); last = std::chrono::steady_clock::now(); }
++inline void done(const char* name) {
++    lm::finish_drawing();
++    const auto now = std::chrono::steady_clock::now();
++    char text[64];
++    std::snprintf(text, sizeof text, " %s %.1f", name, std::chrono::duration<double, std::milli>(now - last).count());
++    line += text;
++    last = std::chrono::steady_clock::now();
++}
++inline void print(double frame_ms) {
++    if (!line.empty()) std::fprintf(stderr, "PART frame %.1f:%s\n", frame_ms, line.c_str());
++    line.clear();
++}
++}
