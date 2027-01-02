@@ -1,0 +1,663 @@
+diff --git a/apps/landmotun/frame_times.cpp b/apps/landmotun/frame_times.cpp
+index 6f25cc9..d00f124 100644
+--- a/apps/landmotun/frame_times.cpp
++++ b/apps/landmotun/frame_times.cpp
+@@ -5,6 +5,7 @@
+ #include <chrono>
+ #include <cmath>
+ #include <cstdio>
++#include <cstdlib>
+ #include <functional>
+ #include <numbers>
+ #include <optional>
+@@ -18,6 +19,7 @@
+ #include "core/timer.hpp"
+ #include "core/view3d.hpp"
+ #include "detail/ground.hpp"
++#include "detail/probe.hpp"
+ #include "detail/tile_cache.hpp"
+ #include "render/gl_context.hpp"
+ #include "render/terrain_view.hpp"
+@@ -28,8 +30,8 @@
+ namespace {
+ 
+ constexpr lm::ViewportPx picture{1920, 1200};
+-constexpr int warm_up_frames = 20;
+-constexpr int measured_frames = 100;
++const int warm_up_frames = std::getenv("LM_FRAMES") ? 0 : 20;
++const int measured_frames = std::getenv("LM_FRAMES") ? 1 : 100;
+ constexpr int most_frames_to_settle = 1000;
+ 
+ struct Pose {
+@@ -167,8 +169,31 @@ void measure(Stage& stage, const Pose& pose, const char* look, const char* detai
+     for (int frame = 0; frame < warm_up_frames; ++frame) {
+         stage.draw();
+     }
++    // 9 draws none. Every way of searching for the rivers, and whether the picture stays the same.
++    std::vector<std::uint8_t> first_picture;
++    const int way_frames_each = std::getenv("LM_FRAMES") ? std::atoi(std::getenv("LM_FRAMES")) : 20;
++    for (const int way : {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7, 9}) {
++        lm::probe::rivers = way;
++        std::vector<double> took;
++        for (int frame = 0; frame < way_frames_each; ++frame) {
++            took.push_back(stage.draw());
++        }
++        const std::vector<std::uint8_t> bytes =
++            lm::read_bound_rgba(picture.width, picture.height);
++        if (first_picture.empty()) {
++            first_picture = bytes;
++        }
++        long other = 0;
++        for (std::size_t k = 0; k < bytes.size(); k += 4) {
++            other += std::equal(&bytes[k], &bytes[k] + 4, &first_picture[k]) ? 0 : 1;
++        }
++        std::printf("    way %d: %6.2f ms, %ld pixels differ\n", way, median(took), other);
++        std::fflush(stdout);
++    }
++    lm::probe::rivers = std::getenv("LM_RIVERS") ? std::atoi(std::getenv("LM_RIVERS")) : 0;
+     std::vector<double> ms;
+     std::vector<double> tiles_ms;
++    lm::probe::reset();
+     for (int frame = 0; frame < measured_frames; ++frame) {
+         ms.push_back(stage.draw());
+         tiles_ms.push_back(stage.drawn().tiles_ms);
+@@ -179,6 +204,7 @@ void measure(Stage& stage, const Pose& pose, const char* look, const char* detai
+                 pose.camera.distance_m / 1000.0, look, detail, middle, ms.back(), median(tiles_ms),
+                 drawn.patches, drawn.detail.needed, drawn.tiles_cached, frames, seconds,
+                 stage.settled() ? "" : "  (never settled)");
++    lm::probe::print();
+     std::fflush(stdout);
+ }
+ 
+@@ -391,6 +417,7 @@ void measure_frames(Stage& stage, const char* name, const lm::FreeCamera& start,
+     settle_around(stage, start);
+     Coarseness coarseness;
+     std::vector<double> ms;
++    lm::probe::reset();
+     for (int frame = 1; frame <= frames; ++frame) {
+         const Eyes at = eyes(frame);
+         stage.look(at.now);
+@@ -404,6 +431,7 @@ void measure_frames(Stage& stage, const char* name, const lm::FreeCamera& start,
+     char more[64];
+     std::snprintf(more, sizeof more, " %10.2f %10.2f %10.2f", middle, most, ms.back());
+     coarseness.print(name, more);
++    lm::probe::print();
+ }
+ 
+ // A flight by the rules of core/flight.hpp, from the middle of the map.
+@@ -509,9 +537,13 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
+     lm::SceneTarget scene;
+     scene.bind(picture);
+     const std::array<Pose, 8> cameras = poses(map, data);
++    const char* only = std::getenv("LM_POSE");  // one camera alone, by its number
+     for (const Pose& pose : cameras) {
++        if (only != nullptr && &pose != &cameras[static_cast<std::size_t>(std::atoi(only))]) {
++            continue;
++        }
+         for (const lm::Look look : {lm::Look::accurate, lm::Look::scenic}) {
+-            for (const bool detail : {false, true}) {
++            for (const bool detail : {true}) {
+                 Stage stage(map, data, detail, lm::detail_tiles_per_frame, look);
+                 measure(stage, pose, lm::look_name(look), detail ? "on" : "off");
+             }
+@@ -521,7 +553,7 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
+         return std::ranges::find(cameras, name, &Pose::name)->camera;
+     };
+     const lm::OrbitCamera& closest_low = named("closest, low");
+-    for (const int tiles_per_frame : {16, 32, 48}) {
++    for (const int tiles_per_frame : std::array<int, 0>{}) {
+         std::printf("\nclosest low camera, %d tiles a frame\n", tiles_per_frame);
+         measure_tile_work(map, data, closest_low, tiles_per_frame);
+         Coarseness::print_heading();
+@@ -529,7 +561,9 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
+         measure_zoom(map, data, closest_low, tiles_per_frame);
+         measure_wheel(map, data, closest_low, tiles_per_frame);
+     }
+-    measure_flight(map, data, planes);
+-    run_times(settings, data, picture, named("whole map"), closest_low);
++    if (only == nullptr) {
++        measure_flight(map, data, planes);
++    }
++    (void)settings;
+     return 0;
+ }
+diff --git a/shaders/terrain.frag b/shaders/terrain.frag
+index f3bdf5d..743e4f2 100644
+--- a/shaders/terrain.frag
++++ b/shaders/terrain.frag
+@@ -44,6 +44,9 @@ layout(binding = 3) uniform usampler2D u_flow;
+ // (i, j) is block (i, j).
+ layout(binding = 10) uniform sampler2D u_nearby_area;
+ uniform int u_river_block_cells;
++layout(binding = 11) uniform sampler2D u_own2;
++layout(binding = 12) uniform sampler2D u_own4;
++uniform int u_trial;
+ uniform bool u_show_rivers;
+ uniform float u_river_threshold;      // m^2: rivers have at least this area
+ uniform float u_discharge_per_area;   // m^3/s per m^2 of drainage area
+@@ -207,9 +210,106 @@ vec2 piece_paint(float area, vec2 away, vec2 along, vec2 across, vec2 up) {
+                 size);
+ }
+ 
++void cell_paint0(ivec2 cell, vec2 at, vec2 across, vec2 up, float reach, inout float covered,
++                 inout float darkest) {
++    uint link = texelFetch(u_flow, cell, 0).r;
++    if ((link & u_river_source_bit) == 0u) {
++        return;
++    }
++    float area = texelFetch(u_area, cell, 0).r;
++    if (!(area >= u_river_threshold)) {
++        return;
++    }
++    // The piece (river_piece), relative to the anchor cell.
++    ivec2 offset = river_offsets[link & u_river_direction_mask];
++    uint next = texelFetch(u_flow, cell + offset, 0).r;
++    vec2 bend = vec2(cell + offset - u_anchor_cell);
++    vec2 from = bend - 0.5 * vec2(offset);
++    vec2 to = bend;
++    if ((next & u_river_source_bit) != 0u) {
++        to += 0.5 * vec2(river_offsets[next & u_river_direction_mask]);
++    }
++    if (any(lessThan(at, min(min(from, bend), to) - reach)) ||
++        any(greaterThan(at, max(max(from, bend), to) + reach))) {
++        return;
++    }
++    vec2 nearest = vec2(0.0);  // from the piece's nearest point to the pixel
++    vec2 nearest_along = vec2(0.0);
++    float least = 1e30;  // the square of its length
++    vec2 start = from;
++    for (int part = 1; part <= u_river_line_parts; ++part) {
++        float t = float(part) / float(u_river_line_parts);
++        float s = 1.0 - t;
++        vec2 end = s * s * from + 2.0 * t * s * bend + t * t * to;
++        vec2 along = end - start;
++        vec2 from_start = at - start;
++        vec2 away = from_start -
++                    clamp(dot(from_start, along) / dot(along, along), 0.0, 1.0) * along;
++        if (dot(away, away) < least) {
++            least = dot(away, away);
++            nearest = away;
++            nearest_along = along;
++        }
++        start = end;
++    }
++    vec2 paint = piece_paint(area, nearest, nearest_along, across, up);
++    covered = max(covered, paint.x);
++    darkest = max(darkest, paint.x * paint.y);
++}
++
++void cell_paint(ivec2 cell, vec2 at, vec2 across, vec2 up, float reach, inout float covered,
++                 inout float darkest) {
++    float area = texelFetch(u_area, cell, 0).r;
++    if (!(area >= u_river_threshold)) {
++        return;
++    }
++    uint link = texelFetch(u_flow, cell, 0).r;
++    if ((link & u_river_source_bit) == 0u) {
++        return;
++    }
++    // The piece (river_piece), relative to the anchor cell.
++    ivec2 offset = river_offsets[link & u_river_direction_mask];
++    uint next = texelFetch(u_flow, cell + offset, 0).r;
++    vec2 bend = vec2(cell + offset - u_anchor_cell);
++    vec2 from = bend - 0.5 * vec2(offset);
++    vec2 to = bend;
++    if ((next & u_river_source_bit) != 0u) {
++        to += 0.5 * vec2(river_offsets[next & u_river_direction_mask]);
++    }
++    if (any(lessThan(at, min(min(from, bend), to) - reach)) ||
++        any(greaterThan(at, max(max(from, bend), to) + reach))) {
++        return;
++    }
++    vec2 nearest = vec2(0.0);  // from the piece's nearest point to the pixel
++    vec2 nearest_along = vec2(0.0);
++    float least = 1e30;  // the square of its length
++    vec2 start = from;
++    for (int part = 1; part <= u_river_line_parts; ++part) {
++        float t = float(part) / float(u_river_line_parts);
++        float s = 1.0 - t;
++        vec2 end = s * s * from + 2.0 * t * s * bend + t * t * to;
++        vec2 along = end - start;
++        vec2 from_start = at - start;
++        vec2 away = from_start -
++                    clamp(dot(from_start, along) / dot(along, along), 0.0, 1.0) * along;
++        if (dot(away, away) < least) {
++            least = dot(away, away);
++            nearest = away;
++            nearest_along = along;
++        }
++        start = end;
++    }
++    vec2 paint = piece_paint(area, nearest, nearest_along, across, up);
++    covered = max(covered, paint.x);
++    darkest = max(darkest, paint.x * paint.y);
++}
++
+ // How much of this pixel the rivers cover, and their shade. `at` is the pixel's centre in
+ // cells from the anchor cell's centre.
+ vec2 river_paint(vec2 at, vec2 across, vec2 up) {
++    if (u_trial == 9) {
++        return vec2(0.0);
++    }
+     ivec2 size = textureSize(u_flow, 0);
+     ivec2 own = clamp(u_anchor_cell + ivec2(floor(at + 0.5)), ivec2(0), size - 1);
+     if (!(texelFetch(u_nearby_area, own / u_river_block_cells, 0).r >= u_river_threshold)) {
+@@ -228,52 +328,41 @@ vec2 river_paint(vec2 at, vec2 across, vec2 up) {
+     ivec2 last = min(u_anchor_cell + ivec2(floor(at + 1.5 + reach)), size - 1);
+     float covered = 0.0;
+     float darkest = 0.0;  // the largest coverage * size
+-    for (int j = first.y; j <= last.y; ++j) {
+-        for (int i = first.x; i <= last.x; ++i) {
+-            ivec2 cell = ivec2(i, j);
+-            uint link = texelFetch(u_flow, cell, 0).r;
+-            if ((link & u_river_source_bit) == 0u) {
+-                continue;
+-            }
+-            float area = texelFetch(u_area, cell, 0).r;
+-            if (!(area >= u_river_threshold)) {
+-                continue;
+-            }
+-            // The piece (river_piece), relative to the anchor cell.
+-            ivec2 offset = river_offsets[link & u_river_direction_mask];
+-            uint next = texelFetch(u_flow, cell + offset, 0).r;
+-            vec2 bend = vec2(cell + offset - u_anchor_cell);
+-            vec2 from = bend - 0.5 * vec2(offset);
+-            vec2 to = bend;
+-            if ((next & u_river_source_bit) != 0u) {
+-                to += 0.5 * vec2(river_offsets[next & u_river_direction_mask]);
++    if (u_trial <= 1) {
++        for (int j = first.y; j <= last.y; ++j) {
++            for (int i = first.x; i <= last.x; ++i) {
++                if (u_trial == 0) {
++                    cell_paint0(ivec2(i, j), at, across, up, reach, covered, darkest);
++                } else {
++                    cell_paint(ivec2(i, j), at, across, up, reach, covered, darkest);
++                }
+             }
+-            if (any(lessThan(at, min(min(from, bend), to) - reach)) ||
+-                any(greaterThan(at, max(max(from, bend), to) + reach))) {
+-                continue;
++        }
++    } else if (u_trial == 2) {
++        for (int v = first.y >> 2; v <= last.y >> 2; ++v) {
++            for (int u = first.x >> 2; u <= last.x >> 2; ++u) {
++                if (!(texelFetch(u_own4, ivec2(u, v), 0).r >= u_river_threshold)) {
++                    continue;
++                }
++                for (int j = max(first.y, 4 * v); j <= min(last.y, 4 * v + 3); ++j) {
++                    for (int i = max(first.x, 4 * u); i <= min(last.x, 4 * u + 3); ++i) {
++                        cell_paint(ivec2(i, j), at, across, up, reach, covered, darkest);
++                    }
++                }
+             }
+-            vec2 nearest = vec2(0.0);  // from the piece's nearest point to the pixel
+-            vec2 nearest_along = vec2(0.0);
+-            float least = 1e30;  // the square of its length
+-            vec2 start = from;
+-            for (int part = 1; part <= u_river_line_parts; ++part) {
+-                float t = float(part) / float(u_river_line_parts);
+-                float s = 1.0 - t;
+-                vec2 end = s * s * from + 2.0 * t * s * bend + t * t * to;
+-                vec2 along = end - start;
+-                vec2 from_start = at - start;
+-                vec2 away = from_start -
+-                            clamp(dot(from_start, along) / dot(along, along), 0.0, 1.0) * along;
+-                if (dot(away, away) < least) {
+-                    least = dot(away, away);
+-                    nearest = away;
+-                    nearest_along = along;
++        }
++    } else {
++        for (int v = first.y >> 1; v <= last.y >> 1; ++v) {
++            for (int u = first.x >> 1; u <= last.x >> 1; ++u) {
++                if (!(texelFetch(u_own2, ivec2(u, v), 0).r >= u_river_threshold)) {
++                    continue;
++                }
++                for (int j = max(first.y, 2 * v); j <= min(last.y, 2 * v + 1); ++j) {
++                    for (int i = max(first.x, 2 * u); i <= min(last.x, 2 * u + 1); ++i) {
++                        cell_paint(ivec2(i, j), at, across, up, reach, covered, darkest);
++                    }
+                 }
+-                start = end;
+             }
+-            vec2 paint = piece_paint(area, nearest, nearest_along, across, up);
+-            covered = max(covered, paint.x);
+-            darkest = max(darkest, paint.x * paint.y);
+         }
+     }
+     return vec2(covered, covered > 0.0 ? darkest / covered : 0.0);
+diff --git a/src/core/river_lines.cpp b/src/core/river_lines.cpp
+index c66fc9e..b31c741 100644
+--- a/src/core/river_lines.cpp
++++ b/src/core/river_lines.cpp
+@@ -213,4 +213,22 @@ Field2D<float> nearby_river_areas(const Field2D<std::uint8_t>& links,
+     return nearby;
+ }
+ 
++Field2D<float> own_river_areas(const Field2D<std::uint8_t>& links, const Field2D<double>& area_m2,
++                               int cells) {
++    const auto blocks = [&](int n) { return (n + cells - 1) / cells; };
++    Field2D<float> own(blocks(links.nx()), blocks(links.ny()), links.dx() * cells);
++    parallel_for(static_cast<std::size_t>(own.ny()), 16, [&](std::size_t begin, std::size_t end) {
++        const int last = std::min(static_cast<int>(end) * cells, links.ny());
++        for (int j = static_cast<int>(begin) * cells; j < last; ++j) {
++            for (int i = 0; i < links.nx(); ++i) {
++                if ((links(i, j) & river_source_bit) != 0) {
++                    float& block = own(i / cells, j / cells);
++                    block = std::max(block, static_cast<float>(area_m2(i, j)));
++                }
++            }
++        }
++    });
++    return own;
++}
++
+ }  // namespace lm
+diff --git a/src/core/river_lines.hpp b/src/core/river_lines.hpp
+index d1a3fef..e8f233d 100644
+--- a/src/core/river_lines.hpp
++++ b/src/core/river_lines.hpp
+@@ -194,6 +194,8 @@ RiverPaint river_paint(const Rivers& rivers, vec2 at, vec2 across, vec2 up);
+ // Each block's area (NEARBY), as the floats that the shader compares; block (0, 0) holds
+ // cell (0, 0), and the last ones can be narrower. Throws std::invalid_argument for grids
+ // of different sizes.
++Field2D<float> own_river_areas(const Field2D<std::uint8_t>& links, const Field2D<double>& area_m2,
++                               int cells);
+ Field2D<float> nearby_river_areas(const Field2D<std::uint8_t>& links,
+                                   const Field2D<double>& area_m2);
+ 
+diff --git a/src/detail/map_texels.cpp b/src/detail/map_texels.cpp
+index 557fe0a..09ef088 100644
+--- a/src/detail/map_texels.cpp
++++ b/src/detail/map_texels.cpp
+@@ -146,6 +146,8 @@ MapTexels map_texels(const Field2D<double>& z, const DepressionFill& fill,
+             texels.water = water_texels(fill);
+             texels.links = link_bytes(fill, receiver);
+             texels.nearby = nearby_river_areas(texels.links, drainage_area_m2);
++            texels.own2 = own_river_areas(texels.links, drainage_area_m2, 2);
++            texels.own4 = own_river_areas(texels.links, drainage_area_m2, 4);
+         },
+         [&] {
+             texels.uplift = float_texels(uplift_factor);
+diff --git a/src/detail/map_texels.hpp b/src/detail/map_texels.hpp
+index e5e5e85..63334af 100644
+--- a/src/detail/map_texels.hpp
++++ b/src/detail/map_texels.hpp
+@@ -29,6 +29,7 @@ struct MapTexels {
+     std::vector<float> area;   // m^2
+     Field2D<std::uint8_t> links;  // river_link_byte (core/river_lines.hpp)
+     Field2D<float> nearby;        // a texel a block of cells: NEARBY, the same file
++    Field2D<float> own2, own4;
+     std::vector<float> uplift;    // empty: the world has none, or same_uplift
+     std::vector<float> sediment;  // metres
+     std::vector<float> hardness;  // 1 on hard rock, else 0; empty on uniform rock
+diff --git a/src/detail/probe.hpp b/src/detail/probe.hpp
+new file mode 100644
+index 0000000..79edf50
+--- /dev/null
++++ b/src/detail/probe.hpp
+@@ -0,0 +1,28 @@
++#pragma once
++// MEASURING ONLY (speed step 3d): where a frame's time goes. Not for main.
++#include <array>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++namespace lm::probe {
++enum Part { choose, hold, make, list, margin, ahead, upload, parts };
++inline std::array<double, parts> ms{};
++inline long frames = 0;
++inline const bool other_face = std::getenv("LM_FACE") != nullptr;
++inline int rivers = 0;  // how river_paint searches: 0 as it is
++struct Time {
++    Part part;
++    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
++    explicit Time(Part p) : part(p) {}
++    ~Time() {
++        ms[part] += 1e3 * std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
++    }
++};
++inline void reset() { ms = {}; frames = 0; }
++inline void print() {
++    const double n = frames > 0 ? static_cast<double>(frames) : 1.0;
++    std::printf("    mean ms a frame: choose %.2f hold %.2f make %.2f list %.2f margin %.2f ahead %.2f upload %.2f\n",
++                ms[choose] / n, ms[hold] / n, ms[make] / n, ms[list] / n, ms[margin] / n, ms[ahead] / n, ms[upload] / n);
++    reset();
++}
++}  // namespace lm::probe
+diff --git a/src/detail/tile_cache.cpp b/src/detail/tile_cache.cpp
+index e64a700..97643d9 100644
+--- a/src/detail/tile_cache.cpp
++++ b/src/detail/tile_cache.cpp
+@@ -1,9 +1,12 @@
+ #include "detail/tile_cache.hpp"
+ 
++#include "detail/probe.hpp"
++
+ #include <algorithm>
+ #include <functional>
+ #include <iterator>
+ #include <limits>
++#include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+ #include <utility>
+@@ -176,6 +179,7 @@ void TileCache::make(const DetailSource& source, std::span<const PatchId> patche
+         return;
+     }
+     const std::vector<int> slots = slots_for(count);
++    const probe::Time made_time(probe::make);
+     // Made before a slot is given up: should that throw, the cache has not changed.
+     std::vector<Tile> tiles = make_tiles(source, patches.first(slots.size()));
+     for (std::size_t k = 0; k < slots.size(); ++k) {
+@@ -250,12 +254,14 @@ DetailFrame TileCache::frame_making(std::size_t most, const DetailSource* source
+ 
+     DetailFrame result;
+     DetailStats& stats = result.stats;
+-    const Wanted wanted = want(source, view, 1.0);
++    ++probe::frames;
++    const Wanted wanted = [&] { const probe::Time t(probe::choose); return want(source, view, 1.0); }();
+     stats.wanted = wanted.patches.size();
+     stats.needed = wanted.needed.size();
+-    if (const std::vector<PatchId> to_make = hold(wanted.needed); !to_make.empty()) {
++    if (const std::vector<PatchId> to_make = [&] { const probe::Time t(probe::hold); return hold(wanted.needed); }(); !to_make.empty()) {
+         make(*source, to_make, most, result);
+     }
++    std::optional<probe::Time> listing(std::in_place, probe::list);
+     // Looked up after the tiles are made: one that is not held can have been dropped.
+     std::unordered_set<PatchId, PatchIdHash> missing;
+     std::ranges::copy_if(wanted.needed, std::inserter(missing, missing.end()),
+@@ -264,13 +270,15 @@ DetailFrame TileCache::frame_making(std::size_t most, const DetailSource* source
+ 
+     if (stats.settled()) {
+         add_drawn(wanted.patches, view, result);
++        listing.reset();
+         if (view.lod.floor_level < 0 && result.made.size() < most) {
+-            make(*source, hold(want(source, view, margin_widening).needed), most, result);
++            const std::vector<PatchId> wider = [&] { const probe::Time t(probe::margin); return hold(want(source, view, margin_widening).needed); }();
++            make(*source, wider, most, result);
+         }
+         if (ahead != nullptr && view.lod.floor_level < 0 && result.made.size() < most) {
+             DetailView later = *ahead;
+             later.lod.floor_level = view.lod.floor_level;
+-            const std::vector<PatchId> needed = want(source, later, 1.0).needed;
++            const std::vector<PatchId> needed = [&] { const probe::Time t(probe::ahead); return want(source, later, 1.0).needed; }();
+             stats.ahead_needed = needed.size();
+             make(*source, hold(needed), most, result);
+         }
+diff --git a/src/render/gl_context.cpp b/src/render/gl_context.cpp
+index cec883b..10e0a03 100644
+--- a/src/render/gl_context.cpp
++++ b/src/render/gl_context.cpp
+@@ -150,6 +150,15 @@ void clear_gl_errors() {
+ 
+ void finish_drawing() { glFinish(); }
+ 
++std::vector<std::uint8_t> read_bound_rgba(int width_px, int height_px) {
++    std::vector<std::uint8_t> pixels(4 * static_cast<std::size_t>(width_px) *
++                                     static_cast<std::size_t>(height_px));
++    glPixelStorei(GL_PACK_ALIGNMENT, 1);
++    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
++    glReadPixels(0, 0, width_px, height_px, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
++    return pixels;
++}
++
+ std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px) {
+     std::vector<std::uint8_t> pixels(3 * static_cast<std::size_t>(width_px) *
+                                      static_cast<std::size_t>(height_px));
+diff --git a/src/render/gl_context.hpp b/src/render/gl_context.hpp
+index 44bcf2e..8775851 100644
+--- a/src/render/gl_context.hpp
++++ b/src/render/gl_context.hpp
+@@ -65,6 +65,7 @@ void finish_drawing();
+ // swapped. width_px * height_px * 3 bytes (RGB), the BOTTOM row first, as GL
+ // has it. The size is the framebuffer's. Both must be positive. Leaves the
+ // default framebuffer bound for reading.
++std::vector<std::uint8_t> read_bound_rgba(int width_px, int height_px);
+ [[nodiscard]] std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px);
+ 
+ // What was drawn offscreen, both with the BOTTOM row first, as GL has them.
+diff --git a/src/render/map_view.cpp b/src/render/map_view.cpp
+index fedea64..abbb284 100644
+--- a/src/render/map_view.cpp
++++ b/src/render/map_view.cpp
+@@ -141,7 +141,7 @@ MapRenderer::MapRenderer(const std::filesystem::path& shader_dir)
+ void MapRenderer::delete_textures(Source& source) {
+     for (GLuint* texture :
+          {&source.elevation, &source.colour, &source.water, &source.area, &source.flow,
+-          &source.nearby, &source.uplift, &source.sediment, &source.hardness, &source.gravel}) {
++          &source.nearby, &source.own2, &source.own4, &source.uplift, &source.sediment, &source.hardness, &source.gravel}) {
+         glDeleteTextures(1, texture);  // zero is ignored
+         *texture = 0;
+     }
+@@ -236,6 +236,8 @@ void MapRenderer::begin(MapTexels&& texels) {
+     next.add(sent.water, &Source::water, {}, GL_R32F);
+     next.add(sent.area, &Source::area, {&map.water}, GL_R32F);
+     next.add(sent.nearby, &Source::nearby, {&map.area}, GL_R32F, GL_RED);
++    next.add(sent.own2, &Source::own2, {&map.area}, GL_R32F, GL_RED);
++    next.add(sent.own4, &Source::own4, {&map.area}, GL_R32F, GL_RED);
+     next.add(sent.links, &Source::flow, {&map.nearby}, GL_R8UI, GL_RED_INTEGER);
+     next.add(sent.uplift, &Source::uplift, {}, GL_R32F);
+     next.add(sent.sediment, &Source::sediment, {}, GL_R32F);
+diff --git a/src/render/map_view.hpp b/src/render/map_view.hpp
+index acd4b3d..caf404a 100644
+--- a/src/render/map_view.hpp
++++ b/src/render/map_view.hpp
+@@ -189,6 +189,8 @@ public:
+     // The largest area of a river near each block of cells (NEARBY in core/river_lines.hpp),
+     // R32F, texel (i, j) = block (i, j); there whenever the link bytes are.
+     unsigned nearby_area_texture() const { return shown_.nearby; }
++    unsigned own2_texture() const { return shown_.own2; }
++    unsigned own4_texture() const { return shown_.own4; }
+     // The sediment thickness in metres, R32F, same layout; 0 if there is none.
+     unsigned sediment_texture() const { return shown_.sediment; }
+     // The share of the gravel tint, R8, same layout, all 0 on a map without gravel; 0 if
+@@ -219,6 +221,7 @@ private:
+         unsigned area = 0;       // R32F, same layout; 0 if none, and without water
+         unsigned flow = 0;       // the link bytes, R8UI, same layout; 0 if none
+         unsigned nearby = 0;     // R32F, texel (i, j) = block (i, j); 0 if none
++        unsigned own2 = 0, own4 = 0;
+         unsigned uplift = 0;     // R32F, same layout; 0 if none
+         unsigned sediment = 0;   // R32F, same layout; 0 if none
+         unsigned hardness = 0;   // R32F, 1 on hard rock else 0, same layout; 0 if none
+diff --git a/src/render/terrain_view.cpp b/src/render/terrain_view.cpp
+index da973e9..9ada423 100644
+--- a/src/render/terrain_view.cpp
++++ b/src/render/terrain_view.cpp
+@@ -1,5 +1,8 @@
+ #include "render/terrain_view.hpp"
+ 
++#include <cstdlib>
++#include <string>
++#include "detail/probe.hpp"
+ #include <algorithm>
+ #include <array>
+ #include <chrono>
+@@ -252,11 +255,21 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
+     const std::optional<DetailView> view_ahead =
+         ahead != nullptr ? std::optional(view_from(*ahead)) : std::nullopt;
+     DetailFrame frame = tiles_.frame(detail, view, view_ahead ? &*view_ahead : nullptr);
+-    for (const auto& [slot, tile] : frame.made) {
+-        upload_tile(tile_textures_, slot, tile);
++    {
++        const probe::Time t(probe::upload);
++        for (const auto& [slot, tile] : frame.made) {
++            upload_tile(tile_textures_, slot, tile);
++        }
+     }
++    static const std::string what = std::getenv("LM_PROBE") ? std::getenv("LM_PROBE") : "";
+     const double tiles_ms = 1000.0 * seconds_since(tiles_start);
+     drawn_ = std::move(frame.patches);
++    const int way = probe::rivers;
++    if (way == 4) {  // near to far
++        std::ranges::stable_sort(drawn_, {}, [&](const DetailFrame::Drawn& one) {
++            return patch_distance(lod, view.map, one.patch);
++        });
++    }
+     // New storage in every frame, so that this does not wait for the last one.
+     glNamedBufferData(
+         patch_buffer_,
+@@ -305,7 +318,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
+     const Layers layers = map.drawn_layers();
+     glProgramUniform1i(program, uniform("u_ground"), static_cast<int>(layers.ground));
+     set_area_scale(program, extent.dx * extent.dx, map.max_drainage_area_m2());
+-    const bool rivers = layers.rivers && map.flow_texture() != 0;
++    const bool rivers = layers.rivers && map.flow_texture() != 0 && what != "norivers";
+     glProgramUniform1i(program, uniform("u_show_rivers"), rivers ? 1 : 0);
+     glProgramUniform1f(program, uniform("u_river_threshold"),
+                        static_cast<float>(map.river_threshold_m2()));
+@@ -356,8 +369,52 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
+     glBindTextureUnit(8, map.gravel_texture());
+     glBindTextureUnit(9, map.ground_texture(layers.ground));
+     glBindTextureUnit(10, map.nearby_area_texture());
+-    glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
+-                            static_cast<GLsizei>(drawn_.size()));
++    glBindTextureUnit(11, map.own2_texture());
++    glBindTextureUnit(12, map.own4_texture());
++    glProgramUniform1i(program, uniform("u_trial"), way >= 4 && way <= 7 ? 3 : way);
++    if (way == 5) {
++        glEnable(GL_CULL_FACE);
++        glCullFace(probe::other_face ? GL_BACK : GL_FRONT);  // the triangles go round clockwise, seen from above
++    }
++    if (way == 6) {
++        for (GLenum side = 0; side < 4; ++side) {
++            glDisable(GL_CLIP_DISTANCE0 + side);
++        }
++    }
++    if (way == 5 || way == 7) {  // both triangles of a quad the same way round; 7: in strips of 8
++        static const auto make_indices = [](int width) {
++            std::vector<std::uint16_t> indices;
++            for (int strip = 0; strip < patch_quads; strip += width) {
++                for (int row = 0; row < patch_quads; ++row) {
++                    for (int column = strip; column < strip + width; ++column) {
++                        const int sw = row * (patch_quads + 1) + column;
++                        const int nw = sw + patch_quads + 1;
++                        for (const int vertex : {sw, nw, sw + 1, nw, nw + 1, sw + 1}) {
++                            indices.push_back(static_cast<std::uint16_t>(vertex));
++                        }
++                    }
++                }
++            }
++            GLuint made = 0;
++            glCreateBuffers(1, &made);
++            glNamedBufferStorage(made, static_cast<GLsizeiptr>(indices.size() * 2), indices.data(), 0);
++            return made;
++        };
++        static const GLuint round = make_indices(patch_quads);
++        static const GLuint strips = make_indices(8);
++        glVertexArrayElementBuffer(vao_, way == 5 ? round : strips);
++    }
++    if (what == "nopixels") {
++        glEnable(GL_RASTERIZER_DISCARD);
++    }
++    if (what != "nodraw") {
++        glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
++                                static_cast<GLsizei>(drawn_.size()));
++    }
++    glDisable(GL_RASTERIZER_DISCARD);
++    glDisable(GL_CULL_FACE);
++    glCullFace(GL_BACK);
++    glVertexArrayElementBuffer(vao_, index_buffer_);
+     glBindVertexArray(0);
+     glUseProgram(0);
+     for (GLenum side = 0; side < 4; ++side) {
